@@ -1,0 +1,72 @@
+{
+  "id": "burn-effect-forge",
+  "title": "🔥 Кузня эффектов",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "description": "Конструктор баффов, дебаффов, проклятий и благословений для dnd5e. Мастер собирает эффект из блоков-кирпичиков, раскладывает по папкам и выдаёт: по цели, регионом, заклинанием или благословением. Пересобранный эффект обновляет все свои копии на персонажах; есть стадии, скрытые проклятия и снятие заклинанием.",
+  "authors": [
+    {
+      "name": "Vyazn & Claude"
+    }
+  ],
+  "url": "https://github.com/BurnSIx-hub/burn-effect-forge",
+  "manifest": "https://github.com/BurnSIx-hub/burn-effect-forge/releases/latest/download/module.json",
+  "download": "https://github.com/BurnSIx-hub/burn-effect-forge/releases/download/v0.1.0/module.zip",
+  "license": "LICENSE",
+  "readme": "https://github.com/BurnSIx-hub/burn-effect-forge#readme",
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/forge.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "ru",
+      "name": "Русский",
+      "path": "lang/ru.json"
+    }
+  ],
+  "socket": true,
+  "documentTypes": {
+    "RegionBehavior": {
+      "recipe": {}
+    }
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.0.0"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "midi-qol",
+        "type": "module",
+        "reason": "Блоки «Каждый ход», «Спасбросок снимает» и преимущество/помеха на атаки работают через midi-qol."
+      },
+      {
+        "id": "dae",
+        "type": "module",
+        "reason": "Блоки «До отдыха» и «Спадает при событии» работают через особые сроки DAE."
+      },
+      {
+        "id": "burnhub",
+        "type": "module",
+        "reason": "Плитка Кузни в группе «🔥 Burn»."
+      }
+    ]
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "folders": [
+    { "id": "factory-curses", "name": "Проклятия", "en": { "name": "Curses" } },
+    { "id": "factory-blessings", "name": "Благословения", "en": { "name": "Blessings" } },
+    { "id": "factory-buffs", "name": "Баффы и дебаффы", "en": { "name": "Buffs and debuffs" } },
+    { "id": "factory-regions", "name": "Для регионов", "en": { "name": "For regions" } }
+  ],
+  "recipes": [
+    {
+      "id": "factory-weakness",
+      "name": "Слабость",
+      "en": { "name": "Weakness" },
+      "img": "icons/svg/downgrade.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "w1", "type": "checkMode", "params": { "ability": "str", "mode": "dis" } },
+        { "uid": "w2", "type": "saveMode", "params": { "ability": "str", "mode": "dis" } },
+        { "uid": "w3", "type": "dispelBy", "params": { "spell": "remove-curse" } }
+      ]
+    },
+    {
+      "id": "factory-bad-luck",
+      "name": "Проклятие неудачи",
+      "en": { "name": "Curse of Bad Luck" },
+      "img": "icons/svg/daze.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "b1", "type": "saveBonus", "params": { "ability": "all", "value": "-2" } },
+        { "uid": "b2", "type": "attackBonus", "params": { "attack": "all", "value": "-1" } },
+        { "uid": "b3", "type": "dispelBy", "params": { "spell": "remove-curse" } }
+      ]
+    },
+    {
+      "id": "factory-rotting-blood",
+      "name": "Гнилая кровь",
+      "en": { "name": "Rotting Blood" },
+      "img": "icons/svg/blood.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "r1", "type": "dot", "params": { "formula": "1d4", "damage": "necrotic", "turn": "start" } },
+        { "uid": "r2", "type": "saveEnds", "params": { "ability": "con", "dc": 13, "turn": "end" } },
+        { "uid": "r3", "type": "duration", "params": { "value": 10, "units": "rounds" } }
+      ]
+    },
+    {
+      "id": "factory-creeping-curse",
+      "name": "Ползучее проклятие",
+      "en": { "name": "Creeping Curse", "stages": ["Second day", "Week"] },
+      "img": "icons/svg/skull.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "c1", "type": "checkMode", "params": { "ability": "wis", "mode": "dis" } },
+        { "uid": "c2", "type": "dispelBy", "params": { "spell": "remove-curse" } },
+        { "uid": "c3", "type": "stacking", "params": { "mode": "ignore" } }
+      ],
+      "stages": [
+        {
+          "uid": "cs2", "name": "Второй день", "after": { "value": 2, "units": "days" },
+          "blocks": [ { "uid": "c4", "type": "ac", "params": { "value": -2 } } ]
+        },
+        {
+          "uid": "cs3", "name": "Неделя", "after": { "value": 7, "units": "days" },
+          "blocks": [
+            { "uid": "c5", "type": "saveBonus", "params": { "ability": "all", "value": "-1" } },
+            { "uid": "c6", "type": "speed", "params": { "value": -10 } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factory-abyss-whisper",
+      "name": "Шёпот бездны",
+      "en": {
+        "name": "Whisper of the Abyss",
+        "hidden": { "name": "Unease", "description": "Something is wrong. It feels like someone is watching from the dark." }
+      },
+      "img": "icons/svg/terror.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "a1", "type": "saveBonus", "params": { "ability": "wis", "value": "-2" } },
+        { "uid": "a2", "type": "skillMode", "params": { "skill": "prc", "mode": "dis" } },
+        { "uid": "a3", "type": "dispelBy", "params": { "spell": "remove-curse" } },
+        { "uid": "a4", "type": "hidden", "params": { "name": "Тревога", "description": "Вам не по себе. Кажется, кто-то смотрит из темноты.", "hideIcon": true } }
+      ]
+    },
+    {
+      "id": "factory-hunters-curse",
+      "name": "Проклятие охотника",
+      "en": { "name": "Hunter's Curse" },
+      "img": "icons/svg/target.svg",
+      "folder": "factory-curses",
+      "blocks": [
+        { "uid": "h1", "type": "recipe", "params": { "recipeId": "factory-weakness" } },
+        { "uid": "h2", "type": "recipe", "params": { "recipeId": "factory-marked" } },
+        { "uid": "h3", "type": "dispelBy", "params": { "spell": "remove-curse" } }
+      ]
+    },
+    {
+      "id": "factory-bless",
+      "name": "Благословение",
+      "en": { "name": "Bless" },
+      "img": "icons/svg/angel.svg",
+      "folder": "factory-blessings",
+      "blocks": [
+        { "uid": "bl1", "type": "attackBonus", "params": { "attack": "all", "value": "+1d4" } },
+        { "uid": "bl2", "type": "saveBonus", "params": { "ability": "all", "value": "+1d4" } },
+        { "uid": "bl3", "type": "duration", "params": { "value": 10, "units": "rounds" } }
+      ]
+    },
+    {
+      "id": "factory-fortitude",
+      "name": "Дар стойкости",
+      "en": { "name": "Gift of Fortitude" },
+      "img": "icons/svg/holy-shield.svg",
+      "folder": "factory-blessings",
+      "blocks": [
+        { "uid": "f1", "type": "maxHp", "params": { "value": 5 } },
+        { "uid": "f2", "type": "resist", "params": { "damage": "poison" } },
+        { "uid": "f3", "type": "conditionImmune", "params": { "condition": "poisoned" } }
+      ]
+    },
+    {
+      "id": "factory-light-step",
+      "name": "Лёгкий шаг",
+      "en": { "name": "Light Step" },
+      "img": "icons/svg/wingfoot.svg",
+      "folder": "factory-blessings",
+      "blocks": [
+        { "uid": "l1", "type": "speed", "params": { "value": 10 } },
+        { "uid": "l2", "type": "initiative", "params": { "value": 2 } },
+        { "uid": "l3", "type": "restEnds", "params": { "rest": "long" } }
+      ]
+    },
+    {
+      "id": "factory-marked",
+      "name": "Метка жертвы",
+      "en": { "name": "Marked Prey" },
+      "img": "icons/svg/target.svg",
+      "folder": "factory-buffs",
+      "blocks": [
+        { "uid": "m1", "type": "attackedMode", "params": { "mode": "adv" } },
+        { "uid": "m2", "type": "duration", "params": { "value": 10, "units": "rounds" } }
+      ]
+    },
+    {
+      "id": "factory-sluggish",
+      "name": "Вялость",
+      "en": { "name": "Sluggish" },
+      "img": "icons/svg/sleep.svg",
+      "folder": "factory-buffs",
+      "blocks": [
+        { "uid": "s1", "type": "speed", "params": { "value": -10 } },
+        { "uid": "s2", "type": "initiative", "params": { "value": -2 } },
+        { "uid": "s3", "type": "duration", "params": { "value": 10, "units": "rounds" } }
+      ]
+    },
+    {
+      "id": "factory-battle-fury",
+      "name": "Боевой раж",
+      "en": { "name": "Battle Fury" },
+      "img": "icons/svg/sword.svg",
+      "folder": "factory-buffs",
+      "blocks": [
+        { "uid": "bf1", "type": "damageBonus", "params": { "attack": "mwak", "value": "+2" } },
+        { "uid": "bf2", "type": "resist", "params": { "damage": "bludgeoning" } },
+        { "uid": "bf3", "type": "resist", "params": { "damage": "piercing" } },
+        { "uid": "bf4", "type": "resist", "params": { "damage": "slashing" } },
+        { "uid": "bf5", "type": "duration", "params": { "value": 10, "units": "rounds" } }
+      ]
+    },
+    {
+      "id": "factory-poison-fog",
+      "name": "Ядовитый туман",
+      "en": { "name": "Poison Fog" },
+      "img": "icons/svg/poison.svg",
+      "folder": "factory-regions",
+      "blocks": [
+        { "uid": "p1", "type": "status", "params": { "status": "poisoned" } },
+        { "uid": "p2", "type": "whileInRegion", "params": {} }
+      ]
+    },
+    {
+      "id": "factory-hallowed-ground",
+      "name": "Освящённая земля",
+      "en": { "name": "Hallowed Ground" },
+      "img": "icons/svg/sun.svg",
+      "folder": "factory-regions",
+      "blocks": [
+        { "uid": "g1", "type": "saveBonus", "params": { "ability": "all", "value": "+1" } },
+        { "uid": "g2", "type": "conditionImmune", "params": { "condition": "frightened" } },
+        { "uid": "g3", "type": "whileInRegion", "params": {} }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,294 @@
+{{!-- Окно Кузни. Один корневой элемент — требование частей ApplicationV2. --}}
+<div class="bef-root {{#unless paletteOpen}}palette-closed{{/unless}}">
+
+  <nav class="bef-tabs">
+    <a class="bef-tab {{#if isForge}}active{{/if}}" data-action="switchTab" data-tab="forge">
+      <i class="fa-solid fa-hammer"></i> {{localize "BEF.Tab.Forge"}}
+    </a>
+    <a class="bef-tab {{#unless isForge}}active{{/unless}}" data-action="switchTab" data-tab="applied">
+      <i class="fa-solid fa-users"></i> {{localize "BEF.Tab.Applied"}}
+    </a>
+  </nav>
+
+  {{#if isForge}}
+  <div class="bef-forge">
+
+    {{!-- ───────────── Библиотека ───────────── --}}
+    <aside class="bef-library">
+      <header class="bef-pane-head">
+        <span>{{localize "BEF.Library.Title"}}</span>
+        <span class="bef-head-buttons">
+          <button type="button" data-action="newRecipe" data-tooltip="{{localize 'BEF.Recipe.New'}}"><i class="fa-solid fa-plus"></i></button>
+          <button type="button" data-action="newFolder" data-tooltip="{{localize 'BEF.Folder.New'}}"><i class="fa-solid fa-folder-plus"></i></button>
+          <button type="button" data-action="importLibrary" data-tooltip="{{localize 'BEF.Import.Title'}}"><i class="fa-solid fa-file-import"></i></button>
+          <button type="button" data-action="exportLibrary" data-tooltip="{{localize 'BEF.Export.Title'}}"><i class="fa-solid fa-file-export"></i></button>
+        </span>
+      </header>
+
+      <div class="bef-library-list">
+        <section class="bef-group">
+          <h3 class="bef-group-title">{{localize "BEF.Library.Mine"}}</h3>
+
+          {{#each library.user.folders}}
+          <div class="bef-folder {{#if collapsed}}collapsed{{/if}}" data-folder-id="{{id}}" data-drop-folder="{{id}}">
+            <header class="bef-folder-head">
+              <a class="bef-folder-toggle" data-action="toggleFolder">
+                <i class="fa-solid {{#if collapsed}}fa-folder{{else}}fa-folder-open{{/if}}"></i> {{name}}
+              </a>
+              <span class="bef-folder-tools">
+                <button type="button" data-action="newRecipe" data-tooltip="{{localize 'BEF.Recipe.NewHere'}}"><i class="fa-solid fa-plus"></i></button>
+                <button type="button" data-action="renameFolder" data-tooltip="{{localize 'BEF.Folder.Rename'}}"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" data-action="deleteFolder" data-tooltip="{{localize 'BEF.Folder.Delete'}}"><i class="fa-solid fa-trash"></i></button>
+              </span>
+            </header>
+            {{#unless collapsed}}
+            <ul class="bef-recipes">
+              {{#each recipes}}{{> bef-recipe-row}}{{else}}<li class="bef-muted bef-empty-folder">{{localize "BEF.Folder.Empty"}}</li>{{/each}}
+            </ul>
+            {{/unless}}
+          </div>
+          {{/each}}
+
+          <ul class="bef-recipes bef-loose" data-drop-folder="">
+            {{#each library.user.loose}}{{> bef-recipe-row}}{{/each}}
+          </ul>
+          {{#if library.userEmpty}}
+          <p class="bef-muted bef-hint">{{localize "BEF.Library.EmptyHint"}}</p>
+          {{/if}}
+        </section>
+
+        <section class="bef-group bef-factory">
+          <h3 class="bef-group-title"><i class="fa-solid fa-lock"></i> {{localize "BEF.Library.Factory"}}</h3>
+          {{#each library.factory.folders}}
+          <div class="bef-folder {{#if collapsed}}collapsed{{/if}}" data-folder-id="{{id}}">
+            <header class="bef-folder-head">
+              <a class="bef-folder-toggle" data-action="toggleFolder">
+                <i class="fa-solid {{#if collapsed}}fa-folder{{else}}fa-folder-open{{/if}}"></i> {{name}}
+              </a>
+            </header>
+            {{#unless collapsed}}
+            <ul class="bef-recipes">{{#each recipes}}{{> bef-recipe-row}}{{/each}}</ul>
+            {{/unless}}
+          </div>
+          {{/each}}
+          <ul class="bef-recipes">{{#each library.factory.loose}}{{> bef-recipe-row}}{{/each}}</ul>
+        </section>
+      </div>
+    </aside>
+
+    {{!-- ───────────── Конструктор ───────────── --}}
+    <section class="bef-editor">
+      {{#if editor}}
+      <header class="bef-editor-head">
+        <img class="bef-img {{#unless editor.readonly}}editable{{/unless}}" src="{{editor.draft.img}}" alt=""
+             data-action="pickImage" data-tooltip="{{localize 'BEF.Recipe.PickImage'}}">
+        <div class="bef-head-fields">
+          <input type="text" class="bef-name" data-field="name" value="{{editor.draft.name}}"
+                 placeholder="{{localize 'BEF.Recipe.NamePlaceholder'}}" {{#if editor.readonly}}disabled{{/if}}>
+          {{#if editor.readonly}}
+          <span class="bef-muted"><i class="fa-solid fa-lock"></i> {{localize "BEF.Recipe.FactoryNote"}}</span>
+          {{else}}
+          <select data-field="folder">
+            {{#each editor.folders}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+          {{/if}}
+        </div>
+        <div class="bef-head-actions">
+          {{#if editor.readonly}}
+          <button type="button" data-action="duplicateRecipe"><i class="fa-solid fa-copy"></i> {{localize "BEF.Recipe.CopyToMine"}}</button>
+          {{else}}
+          <button type="button" class="bef-save {{#if editor.dirty}}dirty{{/if}}" data-action="saveRecipe">
+            <i class="fa-solid fa-floppy-disk"></i> {{localize "BEF.Recipe.Save"}}
+          </button>
+          <button type="button" data-action="revertRecipe" data-tooltip="{{localize 'BEF.Recipe.Revert'}}"><i class="fa-solid fa-rotate-left"></i></button>
+          <button type="button" data-action="duplicateRecipe" data-tooltip="{{localize 'BEF.Recipe.Duplicate'}}" {{#if editor.isNew}}disabled{{/if}}><i class="fa-solid fa-copy"></i></button>
+          <button type="button" data-action="deleteRecipe" data-tooltip="{{localize 'BEF.Recipe.Delete'}}"><i class="fa-solid fa-trash"></i></button>
+          {{/if}}
+        </div>
+      </header>
+
+      <div class="bef-editor-body">
+        <textarea class="bef-description" data-field="description" rows="2"
+                  placeholder="{{localize 'BEF.Recipe.DescriptionPlaceholder'}}" {{#if editor.readonly}}disabled{{/if}}>{{editor.draft.description}}</textarea>
+
+        <nav class="bef-stages">
+          {{#each editor.stages}}
+          <a class="bef-stage-tab {{#if active}}active{{/if}}" data-action="selectStage" data-stage="{{index}}">{{label}}</a>
+          {{/each}}
+          {{#unless editor.readonly}}
+          <a class="bef-stage-tab bef-stage-add" data-action="addStage" data-tooltip="{{localize 'BEF.Stage.AddHint'}}"><i class="fa-solid fa-plus"></i> {{localize "BEF.Stage.Add"}}</a>
+          {{/unless}}
+        </nav>
+
+        {{#if editor.stageSettings}}
+        <fieldset class="bef-stage-settings" {{#if editor.readonly}}disabled{{/if}}>
+          <label>{{localize "BEF.Stage.Name"}}
+            <input type="text" data-field="stageName" value="{{editor.stageSettings.name}}" placeholder="{{localize 'BEF.Stage.NamePlaceholder'}}">
+          </label>
+          <label>{{localize "BEF.Stage.Comes"}}
+            {{#unless editor.stageSettings.manual}}
+            <input type="number" class="bef-short" data-field="stageValue" value="{{editor.stageSettings.value}}" min="0">
+            {{/unless}}
+            <select data-field="stageUnits">
+              {{#each editor.stageSettings.units}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+          </label>
+          <button type="button" data-action="removeStage"><i class="fa-solid fa-trash"></i> {{localize "BEF.Stage.Remove"}}</button>
+          <p class="bef-muted bef-hint">{{localize "BEF.Stage.Hint"}}</p>
+        </fieldset>
+        {{/if}}
+
+        <fieldset class="bef-blocks {{#unless editor.blocks.length}}empty{{/unless}}" {{#if editor.readonly}}disabled{{/if}}>
+          {{#each editor.blocks}}
+          <div class="bef-block {{#if rule}}rule{{/if}} {{#if broken}}broken{{/if}} {{#if nested}}nested{{/if}}"
+               data-uid="{{uid}}" data-drag="chip" draggable="{{#if ../editor.readonly}}false{{else}}true{{/if}}">
+            <i class="bef-grip fa-solid fa-grip-vertical"></i>
+            {{#if img}}<img class="bef-block-img" src="{{img}}" alt="">{{else}}<i class="bef-block-icon {{icon}}"></i>{{/if}}
+            <div class="bef-block-main">
+              <div class="bef-block-title" data-tooltip="{{hint}}">
+                {{label}}
+                {{#if needs}}<span class="bef-needs" data-tooltip="{{needs}}"><i class="fa-solid fa-plug-circle-exclamation"></i></span>{{/if}}
+              </div>
+              {{#if params.length}}
+              <div class="bef-params">
+                {{#each params}}
+                <label class="bef-param bef-param-{{type}}" {{#if hidden}}hidden{{/if}}>
+                  <span>{{label}}</span>
+                  {{#if isSelect}}
+                  <select data-param="{{key}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+                  {{else if isBool}}
+                  <input type="checkbox" data-param="{{key}}" {{#if value}}checked{{/if}}>
+                  {{else if isTextarea}}
+                  <textarea data-param="{{key}}" rows="2">{{value}}</textarea>
+                  {{else}}
+                  <input type="{{inputType}}" data-param="{{key}}" value="{{value}}">
+                  {{/if}}
+                </label>
+                {{/each}}
+              </div>
+              {{/if}}
+            </div>
+            {{#unless ../editor.readonly}}
+            <button type="button" class="bef-remove" data-action="removeBlock" data-tooltip="{{localize 'BEF.Block.Remove'}}"><i class="fa-solid fa-xmark"></i></button>
+            {{/unless}}
+          </div>
+          {{else}}
+          <p class="bef-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "BEF.Editor.DropHint"}}</p>
+          {{/each}}
+        </fieldset>
+
+        <div class="bef-preview">{{{editor.preview}}}</div>
+      </div>
+
+      <footer class="bef-deliver {{#unless editor.deliverable}}locked{{/unless}}">
+        <span class="bef-deliver-title">{{localize "BEF.Deliver.Title"}}</span>
+        <div class="bef-deliver-group">
+          <button type="button" data-action="applyTargets" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.ApplyHint'}}">
+            <i class="fa-solid fa-bullseye"></i> {{localize "BEF.Deliver.Apply"}}
+          </button>
+          <button type="button" class="bef-icon-btn" data-action="applyTargetsSave" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.ApplySaveHint'}}">
+            <i class="fa-solid fa-dice-d20"></i>
+          </button>
+          <button type="button" class="bef-icon-btn" data-action="removeTargets" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.RemoveHint'}}">
+            <i class="fa-solid fa-eraser"></i>
+          </button>
+        </div>
+        <button type="button" data-action="makeSpell" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.SpellHint'}}">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "BEF.Deliver.Spell"}}
+        </button>
+        <div class="bef-deliver-group">
+          <button type="button" data-action="grantBlessing" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.BlessingHint'}}">
+            <i class="fa-solid fa-sun"></i> {{localize "BEF.Deliver.Blessing"}}
+          </button>
+          <button type="button" class="bef-icon-btn" data-action="revokeBlessing" {{#unless editor.deliverable}}disabled{{/unless}} data-tooltip="{{localize 'BEF.Deliver.RevokeHint'}}">
+            <i class="fa-solid fa-ban"></i>
+          </button>
+        </div>
+        <span class="bef-deliver-region" data-tooltip="{{localize 'BEF.Deliver.RegionHint'}}">
+          <i class="fa-solid fa-draw-polygon"></i> {{localize "BEF.Deliver.Region"}}
+        </span>
+        {{#unless editor.deliverable}}<span class="bef-muted bef-deliver-note">{{localize "BEF.Deliver.SaveFirst"}}</span>{{/unless}}
+      </footer>
+      {{else}}
+      <div class="bef-welcome">
+        <i class="fa-solid fa-hammer"></i>
+        <h2>{{localize "BEF.Title"}}</h2>
+        <p>{{localize "BEF.Editor.Welcome"}}</p>
+        <button type="button" data-action="newRecipe"><i class="fa-solid fa-plus"></i> {{localize "BEF.Recipe.New"}}</button>
+      </div>
+      {{/if}}
+    </section>
+
+    {{!-- ───────────── Палитра блоков ───────────── --}}
+    <aside class="bef-palette">
+      <header class="bef-pane-head">
+        <a class="bef-palette-toggle" data-action="togglePalette" data-tooltip="{{localize 'BEF.Palette.Toggle'}}">
+          <i class="fa-solid {{#if paletteOpen}}fa-angles-right{{else}}fa-angles-left{{/if}}"></i>
+        </a>
+        {{#if paletteOpen}}<span>{{localize "BEF.Palette.Title"}}</span>{{/if}}
+      </header>
+      {{#if paletteOpen}}
+      <input type="search" class="bef-search" value="{{search}}" placeholder="{{localize 'BEF.Palette.Search'}}">
+      <div class="bef-palette-list">
+        {{#each palette}}
+        <section class="bef-cat {{#if collapsed}}collapsed{{/if}} {{#if rule}}rule{{/if}}" data-category="{{id}}">
+          <h4 data-action="toggleCategory"><i class="{{icon}}"></i> {{label}} <span class="bef-count">{{blocks.length}}</span></h4>
+          <ul>
+            {{#each blocks}}
+            <li class="bef-pal-item {{#if disabled}}disabled{{/if}} {{#if needs}}needs{{/if}}"
+                data-action="addBlock" data-block-type="{{type}}" {{#if recipeId}}data-recipe-id="{{recipeId}}" data-drag="recipe"{{else}}data-drag="block"{{/if}}
+                draggable="{{#if disabled}}false{{else}}true{{/if}}" data-search="{{search}}"
+                data-tooltip="{{#if disabled}}{{disabled}}{{else}}{{hint}}{{#if needs}} — {{needs}}{{/if}}{{/if}}">
+              {{#if img}}<img src="{{img}}" alt="">{{else}}<i class="{{icon}}"></i>{{/if}}
+              <span>{{label}}</span>
+              {{#if needs}}<i class="bef-needs fa-solid fa-plug-circle-exclamation"></i>{{/if}}
+            </li>
+            {{else}}
+            <li class="bef-muted">{{localize "BEF.Palette.NoRecipes"}}</li>
+            {{/each}}
+          </ul>
+        </section>
+        {{/each}}
+      </div>
+      {{/if}}
+    </aside>
+  </div>
+
+  {{else}}
+  {{!-- ───────────── Наложенное ───────────── --}}
+  <div class="bef-applied">
+    <p class="bef-muted bef-hint">{{localize "BEF.Applied.Hint"}}</p>
+    <div class="bef-applied-list">
+      {{#each applied}}
+      <section class="bef-actor">
+        <header data-action="appliedOpen" data-uuid="{{uuid}}" data-tooltip="{{localize 'BEF.Applied.OpenSheet'}}">
+          <img src="{{img}}" alt=""> <span>{{name}}</span>
+        </header>
+        <ul>
+          {{#each effects}}
+          <li class="bef-applied-row {{#if orphan}}orphan{{/if}}">
+            <img src="{{img}}" alt="">
+            <a class="bef-applied-name" data-action="appliedRecipe" data-uuid="{{uuid}}" data-tooltip="{{localize 'BEF.Applied.OpenRecipe'}}">{{name}}</a>
+            {{#if hidden}}<span class="bef-hidden-mark" data-tooltip="{{localize 'BEF.Applied.PlayerSees'}}: {{shownName}}"><i class="fa-solid fa-eye-slash"></i></span>{{/if}}
+            {{#if orphan}}<span class="bef-muted" data-tooltip="{{localize 'BEF.Applied.OrphanHint'}}">{{localize "BEF.Applied.Orphan"}}</span>{{/if}}
+            <span class="bef-src">{{sourceLabel}}</span>
+            {{#if hasStages}}
+            <span class="bef-stage-ctl">
+              <button type="button" data-action="appliedStage" data-dir="-1" data-uuid="{{uuid}}" {{#unless canDown}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
+              <span>{{stage}}/{{stages}}</span>
+              <button type="button" data-action="appliedStage" data-dir="1" data-uuid="{{uuid}}" {{#unless canUp}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
+            </span>
+            {{/if}}
+            <button type="button" class="bef-icon-btn" data-action="appliedRemove" data-uuid="{{uuid}}" data-item-uuid="{{itemUuid}}"
+                    data-tooltip="{{#if isItem}}{{localize 'BEF.Applied.RemoveBlessing'}}{{else}}{{localize 'BEF.Applied.Remove'}}{{/if}}"><i class="fa-solid fa-trash"></i></button>
+          </li>
+          {{/each}}
+        </ul>
+      </section>
+      {{else}}
+      <p class="bef-muted bef-empty">{{localize "BEF.Applied.Empty"}}</p>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
+</div>
