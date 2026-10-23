@@ -97,6 +97,28 @@ export class ForgeRegionBehavior extends foundry.data.regionBehaviors.RegionBeha
 
   /* ------------------------------- Наложение ------------------------------- */
 
+  /**
+   * Накрыть токены, которые уже стоят в регионе: событие входа для них не
+   * случится. Только для «при входе» — ходовые сработают в свой ход.
+   */
+  async applyToTokensInside() {
+    if (this.trigger !== "enter") return;
+    const region = this.region;
+    const scene = region?.parent;
+    if (!scene) return;
+    // Не region.tokens: у только что созданного региона Foundry заполняет
+    // этот список с задержкой, и в момент вызова он ещё пуст
+    for (const token of scene.tokens) {
+      let inside = false;
+      try {
+        inside = token.testInsideRegion(region);
+      } catch {
+        inside = region.tokens?.has(token) ?? false;
+      }
+      if (inside) await this.#tryApply(token);
+    }
+  }
+
   #matches(token) {
     const D = CONST.TOKEN_DISPOSITIONS;
     switch (this.affects) {

@@ -15,6 +15,7 @@ import {
 } from "./applier.js";
 import { applyToTokens, createSpellItem, grantBlessing } from "./delivery.js";
 import { registerRegionBehavior, onRenderBehaviorConfig } from "./region-behavior.js";
+import { onCreateRegion, onCanvasReady } from "./region-placer.js";
 import { registerSocket, requestGM } from "./socket.js";
 import { onRenderEffectConfig } from "./effect-config.js";
 import { ForgeApp } from "./forge-app.js";
@@ -137,6 +138,11 @@ Hooks.on("dropActorSheetData", (actor, _sheet, data) => {
   });
   return false;
 });
+
+/* --------------------------- Кнопка «Регион» -------------------------------- */
+
+Hooks.on("createRegion", onCreateRegion);
+Hooks.on("canvasReady", onCanvasReady);
 
 /* --------------------------------- Окна ----------------------------------- */
 

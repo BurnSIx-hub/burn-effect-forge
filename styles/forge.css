@@ -459,7 +459,16 @@
 
 .bef-deliver button { width: auto; flex: 0 0 auto; }
 .bef-deliver-group { display: flex; gap: 2px; }
-.bef-deliver-region { color: var(--bef-muted); cursor: help; font-size: 0.9em; }
+.bef-deliver button.bef-armed {
+  border-color: var(--bef-ember);
+  color: #fff;
+  background: var(--bef-ember-soft);
+  animation: bef-armed 1.4s ease-in-out infinite;
+}
+
+@keyframes bef-armed {
+  50% { box-shadow: 0 0 0 3px var(--bef-ember-soft); }
+}
 .bef-deliver-note { flex-basis: 100%; font-size: 0.85em; }
 .bef-deliver.locked button { opacity: 0.55; }
 

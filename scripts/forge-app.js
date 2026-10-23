@@ -21,6 +21,7 @@ import {
 import { normalizeRecipe, randomId, compileRecipe, stageLabel } from "./compiler.js";
 import { Library, LIBRARY_HOOK } from "./library.js";
 import { syncAll, setStage, flagsOf } from "./applier.js";
+import { placeRegion, placementRecipe, onPlacementChange } from "./region-placer.js";
 import {
   pickTokens, applyToTokens, removeFromTokens, createSpellItem, grantBlessing, revokeBlessing, appliedOverview
 } from "./delivery.js";
@@ -72,7 +73,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       appliedStage: ForgeApp.#onAppliedStage,
       appliedRemove: ForgeApp.#onAppliedRemove,
       appliedOpen: ForgeApp.#onAppliedOpen,
-      appliedRecipe: ForgeApp.#onAppliedRecipe
+      appliedRecipe: ForgeApp.#onAppliedRecipe,
+      placeRegion: ForgeApp.#onPlaceRegion
     }
   };
 
@@ -126,6 +128,14 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!app?.rendered) return;
     // Выбранный рецепт удалили — черновик закрываем, если он не правится
     if (app.#draft && !app.#dirty && !app.#isNew && !Library.get(app.#draft.id)) app.#draft = null;
+    app.render();
+  }
+
+  /** Регион нарисован или ожидание снято — вернуть окно и кнопку */
+  static async onPlacementChanged() {
+    const app = ForgeApp.#instance;
+    if (!app?.rendered) return;
+    if (!placementRecipe() && app.minimized) await app.maximize();
     app.render();
   }
 
@@ -325,6 +335,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       dirty: this.#dirty,
       isNew: this.#isNew,
       deliverable: this.#deliverable,
+      regionArmed: placementRecipe() === d.id,
       folders,
       folderName: Library.folderName(d.folder),
       stages,
@@ -809,6 +820,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     ui.notifications.info(fmt("BEF.Notify.Removed", { count: n }));
   }
 
+  /** «Регион»: свернуть окно и ждать, пока Мастер нарисует регион */
+  static async #onPlaceRegion() {
+    if (!this.#deliverable) return;
+    const res = await placeRegion(this.#draft.id);
+    if (res === "armed") this.minimize();
+  }
+
   /* ----------------------------- Обмен файлами ----------------------------- */
 
   static #onExport() {
@@ -935,3 +953,4 @@ async function spellDialog(recipe) {
 }
 
 Hooks.on(LIBRARY_HOOK, () => ForgeApp.onLibraryChanged());
+onPlacementChange(() => ForgeApp.onPlacementChanged());

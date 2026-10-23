@@ -204,9 +204,10 @@
             <i class="fa-solid fa-ban"></i>
           </button>
         </div>
-        <span class="bef-deliver-region" data-tooltip="{{localize 'BEF.Deliver.RegionHint'}}">
-          <i class="fa-solid fa-draw-polygon"></i> {{localize "BEF.Deliver.Region"}}
-        </span>
+        <button type="button" class="{{#if editor.regionArmed}}bef-armed{{/if}}" data-action="placeRegion" {{#unless editor.deliverable}}disabled{{/unless}}
+                data-tooltip="{{#if editor.regionArmed}}{{localize 'BEF.Deliver.RegionCancelHint'}}{{else}}{{localize 'BEF.Deliver.RegionHint'}}{{/if}}">
+          <i class="fa-solid fa-draw-polygon"></i> {{#if editor.regionArmed}}{{localize "BEF.Deliver.RegionCancel"}}{{else}}{{localize "BEF.Deliver.Region"}}{{/if}}
+        </button>
         {{#unless editor.deliverable}}<span class="bef-muted bef-deliver-note">{{localize "BEF.Deliver.SaveFirst"}}</span>{{/unless}}
       </footer>
       {{else}}
