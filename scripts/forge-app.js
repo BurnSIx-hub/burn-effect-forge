@@ -104,7 +104,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Открыть окно; с recipeId — сразу на этом рецепте */
   static async open(recipeId = null) {
     if (!game.user.isGM) return null;
-    if (!Library.loaded) await Library.load();
+    // Своя библиотека не прочиталась в прошлый раз — попробовать снова
+    if (!Library.loaded || Library.userBroken) await Library.load();
     this.#instance ??= new ForgeApp();
     const app = this.#instance;
     if (recipeId && Library.get(recipeId)) app.#select(recipeId);

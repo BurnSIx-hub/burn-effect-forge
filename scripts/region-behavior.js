@@ -15,6 +15,7 @@ import { REGION_BEHAVIOR_TYPE, SOURCE } from "./constants.js";
 import { Library } from "./library.js";
 import { applyRecipe, removeRegionEffects } from "./applier.js";
 import { rollSave } from "./delivery.js";
+import { tokensMissingEnter, singleFlight } from "./region-tokens.js";
 
 const { StringField, NumberField } = foundry.data.fields;
 const loc = (key) => game.i18n.localize(key);
@@ -98,25 +99,20 @@ export class ForgeRegionBehavior extends foundry.data.regionBehaviors.RegionBeha
   /* ------------------------------- Наложение ------------------------------- */
 
   /**
-   * Накрыть токены, которые уже стоят в регионе: событие входа для них не
-   * случится. Только для «при входе» — ходовые сработают в свой ход.
+   * Накрыть токены, которые уже стоят в регионе, но входа не увидят.
+   * Только для «при входе» — ходовые сработают в свой ход.
+   *
+   * Тем, кто уже числится в region.tokens, Foundry 14 сам шлёт вход при
+   * создании поведения (RegionDocument#_onCreateDescendantDocuments): их
+   * пропускаем, иначе эффект ложился дважды. Остаются токены нового
+   * региона — его список Foundry заполняет с задержкой и без события входа.
    */
   async applyToTokensInside() {
     if (this.trigger !== "enter") return;
     const region = this.region;
     const scene = region?.parent;
     if (!scene) return;
-    // Не region.tokens: у только что созданного региона Foundry заполняет
-    // этот список с задержкой, и в момент вызова он ещё пуст
-    for (const token of scene.tokens) {
-      let inside = false;
-      try {
-        inside = token.testInsideRegion(region);
-      } catch {
-        inside = region.tokens?.has(token) ?? false;
-      }
-      if (inside) await this.#tryApply(token);
-    }
+    for (const token of tokensMissingEnter(scene.tokens, region)) await this.#tryApply(token);
   }
 
   #matches(token) {
@@ -131,8 +127,17 @@ export class ForgeRegionBehavior extends foundry.data.regionBehaviors.RegionBeha
     }
   }
 
+  /**
+   * Наложение на одного персонажа от этого поведения идёт по одному: два
+   * сигнала подряд (вход от Foundry и обход «уже внутри», два токена одного
+   * персонажа) не накладывают эффект дважды и не бросают спасбросок дважды.
+   */
   async #tryApply(token) {
     if (!game.user.isActiveGM) return;
+    return singleFlight(`${this.behavior?.uuid}|${token?.actor?.uuid}`, () => this.#applyOnce(token));
+  }
+
+  async #applyOnce(token) {
     const actor = token?.actor;
     if (!actor || !this.recipeId || !this.#matches(token)) return;
     if (!Library.loaded) await Library.load();

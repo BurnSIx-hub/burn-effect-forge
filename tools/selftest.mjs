@@ -340,6 +340,59 @@ const staged = C.normalizeRecipe({
   check("манифест: тип поведения региона объявлен", modId === m.id && !!m.documentTypes?.RegionBehavior?.[sub]);
 }
 
+/* --- 11. Библиотека: чтение и запись --- */
+{
+  const { readJsonResponse, afterSettled } = await import("../scripts/library.js");
+  const res = (status, body = {}) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
+  check("чтение: 404 — файла нет (null)", (await readJsonResponse(res(404))) === null);
+  check("чтение: 200 — содержимое", (await readJsonResponse(res(200, { recipes: [1] }))).recipes[0] === 1);
+  let threw = false;
+  try { await readJsonResponse(res(500)); } catch { threw = true; }
+  check("чтение: сбой сервера — ошибка, а не «файла нет»", threw);
+  threw = false;
+  try { await readJsonResponse({ status: 200, ok: true, json: async () => { throw new SyntaxError("bad"); } }); } catch { threw = true; }
+  check("чтение: битый JSON — ошибка", threw);
+
+  // Неудачная запись не рвёт очередь: следующая всё равно выполняется
+  let ran = 0;
+  let chain = afterSettled(Promise.resolve(), async () => { ran++; throw new Error("disk"); });
+  const first = await chain.then(() => "ok", () => "err");
+  chain = afterSettled(chain, async () => { ran++; });
+  const second = await chain.then(() => "ok", () => "err");
+  check("сохранение: ошибка видна вызвавшему", first === "err");
+  check("сохранение: после ошибки следующая запись идёт", second === "ok" && ran === 2);
+
+  const lib = read("scripts/library.js");
+  check("правка закрыта, если своя библиотека не прочиталась",
+    (lib.match(/this\.#assertWritable\(\)/g) ?? []).length >= 8 && /#userBroken = true/.test(lib));
+}
+
+/* --- 12. Регион: вход не дублируется --- */
+{
+  const { tokensMissingEnter, singleFlight } = await import("../scripts/region-tokens.js");
+  const a = { id: "a", testInsideRegion: () => true };
+  const b = { id: "b", testInsideRegion: () => true };
+  const c = { id: "c", testInsideRegion: () => false };
+  const d = { id: "d", testInsideRegion: () => { throw new Error("x"); } };
+  const region = { tokens: new Set([a]) };
+  const missing = tokensMissingEnter([a, b, c, d], region);
+  check("регион: вход от Foundry не повторяется (уже в region.tokens)", !missing.includes(a));
+  check("регион: стоящий внутри, но не учтённый — накрывается", missing.length === 1 && missing[0] === b);
+
+  let runs = 0;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const task = async () => { runs++; await gate; return runs; };
+  const p1 = singleFlight("beh|actor", task);
+  const p2 = singleFlight("beh|actor", task);
+  const p3 = singleFlight("beh|other", task);
+  release();
+  await Promise.all([p1, p2, p3]);
+  check("регион: два сигнала разом — одно наложение", p1 === p2 && runs === 2);
+  await singleFlight("beh|actor", task);
+  check("регион: после завершения повторный вход снова работает", runs === 3);
+}
+
 /* ------------------------------- Итог ------------------------------------- */
 
 if (failures.length) {

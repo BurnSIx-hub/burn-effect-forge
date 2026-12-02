@@ -28,15 +28,41 @@ const EMPTY = () => ({ version: 1, folders: [], recipes: [] });
 /** Событие для окна Кузни и живого обновления */
 export const LIBRARY_HOOK = `${MODULE_ID}.libraryChanged`;
 
+/**
+ * Ответ fetch → JSON. null — только «файла нет» (404); остальное бросает.
+ * Без обращений к Foundry — проверяется в самопроверке.
+ */
+export async function readJsonResponse(res, path = "") {
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
+  return res.json();
+}
+
+/** Поставить задачу в очередь после предыдущей, чем бы та ни кончилась */
+export function afterSettled(prev, task) {
+  return Promise.resolve(prev).catch(() => {}).then(task);
+}
+
 export class Library {
   /** @type {{folders: object[], recipes: object[]}} */
   static #factory = EMPTY();
   static #user = EMPTY();
   static #loaded = false;
   static #saving = Promise.resolve();
+  /**
+   * Свою библиотеку не удалось прочитать (сбой сети или сервера, битый файл).
+   * Пока так, запись запрещена: иначе пустая библиотека в памяти затёрла бы
+   * настоящий файл на диске, а вслед за ним и резервную копию.
+   */
+  static #userBroken = false;
 
   static get loaded() {
     return this.#loaded;
+  }
+
+  /** Своя библиотека не прочиталась — правка закрыта до удачной загрузки */
+  static get userBroken() {
+    return this.#userBroken;
   }
 
   /* -------------------------------- Загрузка ------------------------------- */
@@ -48,11 +74,15 @@ export class Library {
     Hooks.callAll(LIBRARY_HOOK, { type: "load" });
   }
 
+  /**
+   * Прочитать JSON из Data. null — только если файла нет (404); любой другой
+   * ответ, обрыв сети или битый JSON — ошибка: «нет файла» и «не прочиталось»
+   * ведут к разным действиям.
+   */
   static async #fetchJson(path) {
     const url = `${foundry.utils.getRoute(path)}?v=${Date.now()}`;
     const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return null;
-    return res.json();
+    return readJsonResponse(res, path);
   }
 
   static async #loadFactory() {
@@ -81,24 +111,39 @@ export class Library {
   }
 
   static async #loadUser() {
+    let raw;
     try {
-      const raw = await this.#fetchJson(`${USER_DIR}/${USER_FILE}`);
-      if (!raw) {
-        // Первый запуск: заводим папку и пустую библиотеку
-        await this.#ensureDir();
-        await this.#write(USER_FILE, EMPTY());
-        return EMPTY();
-      }
-      return {
-        version: 1,
-        folders: (raw.folders ?? []).map((f) => ({ id: f.id || randomId(), name: String(f.name ?? "") })),
-        recipes: (raw.recipes ?? []).map(normalizeRecipe)
-      };
+      raw = await this.#fetchJson(`${USER_DIR}/${USER_FILE}`);
     } catch (err) {
+      // Файл есть, но не прочитался: его не трогаем, правку закрываем
       console.error(`${MODULE_ID} | не удалось прочитать свою библиотеку`, err);
-      ui.notifications.error(loc("BEF.Notify.LoadFailed"));
+      ui.notifications.error(loc("BEF.Notify.LoadFailed"), { permanent: true });
+      this.#userBroken = true;
       return EMPTY();
     }
+    this.#userBroken = false;
+    if (raw === null) {
+      // Файла нет — первый запуск: заводим папку и пустую библиотеку
+      try {
+        await this.#ensureDir();
+        await this.#write(USER_FILE, EMPTY());
+      } catch (err) {
+        console.error(`${MODULE_ID} | не удалось завести свою библиотеку`, err);
+      }
+      return EMPTY();
+    }
+    return {
+      version: 1,
+      folders: (raw.folders ?? []).map((f) => ({ id: f.id || randomId(), name: String(f.name ?? "") })),
+      recipes: (raw.recipes ?? []).map(normalizeRecipe)
+    };
+  }
+
+  /** Запись закрыта, пока своя библиотека не прочиталась */
+  static #assertWritable() {
+    if (!this.#userBroken) return;
+    ui.notifications.error(loc("BEF.Notify.LoadFailed"));
+    throw new Error("user library failed to load; writing is disabled");
   }
 
   static async #ensureDir() {
@@ -119,9 +164,11 @@ export class Library {
 
   /** Записать свою библиотеку; прежняя версия уходит в library.backup.json */
   static async #save() {
+    this.#assertWritable();
     const snapshot = foundry.utils.deepClone(this.#user);
-    // Записи идут цепочкой: две быстрые правки не перехлёстываются
-    this.#saving = this.#saving.then(async () => {
+    // Записи идут цепочкой: две быстрые правки не перехлёстываются.
+    // Ошибка одной записи не рвёт цепочку — следующая всё равно выполнится.
+    this.#saving = afterSettled(this.#saving, async () => {
       try {
         const prev = await this.#fetchJson(`${USER_DIR}/${USER_FILE}`);
         if (prev) await this.#write(USER_BACKUP, prev);
@@ -205,6 +252,7 @@ export class Library {
 
   /** Сохранить свой рецепт (новый или изменённый) */
   static async saveRecipe(recipe) {
+    this.#assertWritable();
     if (this.isFactory(recipe.id)) throw new Error("factory recipes are read-only");
     const rec = normalizeRecipe({ ...recipe, updated: Date.now() });
     const i = this.#user.recipes.findIndex((r) => r.id === rec.id);
@@ -216,6 +264,7 @@ export class Library {
   }
 
   static async deleteRecipe(id) {
+    this.#assertWritable();
     if (this.isFactory(id)) return;
     this.#user.recipes = this.#user.recipes.filter((r) => r.id !== id);
     await this.#save();
@@ -236,6 +285,7 @@ export class Library {
   }
 
   static async moveRecipe(id, folder) {
+    this.#assertWritable();
     const r = this.#user.recipes.find((x) => x.id === id);
     if (!r || r.folder === folder) return;
     r.folder = folder;
@@ -244,6 +294,7 @@ export class Library {
   }
 
   static async createFolder(name) {
+    this.#assertWritable();
     const folder = { id: randomId(), name: name?.trim() || loc("BEF.Folder.New") };
     this.#user.folders.push(folder);
     await this.#save();
@@ -252,6 +303,7 @@ export class Library {
   }
 
   static async renameFolder(id, name) {
+    this.#assertWritable();
     const f = this.#user.folders.find((x) => x.id === id);
     if (!f || !name?.trim()) return;
     f.name = name.trim();
@@ -261,6 +313,7 @@ export class Library {
 
   /** Удалить папку; её рецепты не пропадают, а уходят в корень */
   static async deleteFolder(id) {
+    this.#assertWritable();
     this.#user.folders = this.#user.folders.filter((f) => f.id !== id);
     for (const r of this.#user.recipes) if (r.folder === id) r.folder = null;
     await this.#save();
@@ -278,6 +331,7 @@ export class Library {
 
   /** Принять выгрузку: рецепты с теми же id заменяются, новые добавляются */
   static async importData(data) {
+    this.#assertWritable();
     if (!data || !Array.isArray(data.recipes)) throw new Error(loc("BEF.Notify.ImportBad"));
     for (const f of data.folders ?? []) {
       if (!f?.id || this.#user.folders.some((x) => x.id === f.id)) continue;

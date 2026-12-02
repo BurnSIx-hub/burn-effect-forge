@@ -326,7 +326,7 @@
   "BEF.Confirm.DeleteStage": "Delete the stage \"{name}\" with its blocks?",
   "BEF.Confirm.BlessingToItems": "No tokens selected. Put the blessing in the Items directory to drag onto a sheet later?",
 
-  "BEF.Notify.LoadFailed": "Effect Forge: could not read your library. Details in the console (F12).",
+  "BEF.Notify.LoadFailed": "Effect Forge: could not read your library. The file is untouched and editing your effects is disabled; reopen the Forge or reload the world. Details in the console (F12).",
   "BEF.Notify.SaveFailed": "Effect Forge: could not save the library. Details in the console (F12).",
   "BEF.Notify.Saved": "\"{name}\" saved",
   "BEF.Notify.SavedSynced": "\"{name}\" saved, copies updated on characters: {count}",
