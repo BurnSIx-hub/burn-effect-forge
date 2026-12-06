@@ -28,7 +28,9 @@ Hooks.once("init", () => {
   game.settings.register(MODULE_ID, SYNC_SETTING, { scope: "world", config: false, type: String, default: "" });
   registerRegionBehavior();
   foundry.applications.handlebars.loadTemplates({
-    "bef-recipe-row": `modules/${MODULE_ID}/templates/recipe-row.hbs`
+    "bef-recipe-row": `modules/${MODULE_ID}/templates/recipe-row.hbs`,
+    "bef-block-line": `modules/${MODULE_ID}/templates/block-line.hbs`,
+    "bef-picker": `modules/${MODULE_ID}/templates/picker.hbs`
   });
 });
 

@@ -1,17 +1,17 @@
 /**
  * 🔥 Кузня эффектов — окно Кузни (ApplicationV2 + Handlebars).
  *
- * Слева библиотека: свои папки и рецепты, ниже заводские (только чтение).
- * В середине конструктор выбранного рецепта: имя, значок, описание,
- * вкладки стадий и поле, куда перетаскиваются блоки. Справа палитра
- * блоков по категориям; туда же попадают готовые рецепты библиотеки —
- * их можно вложить в новый целиком.
+ * Три колонки. Слева библиотека: поиск, переключатель «Все / Мои /
+ * Заводские», папки. В середине карточка выбранного эффекта: значок,
+ * имя, описание, стадии вкладками, действия строками и правила плашками.
+ * Действия и правила добавляются из всплывающего списка с подсказками.
+ * Справа цели с портретами и способы выдачи.
  *
  * Правка идёт в черновике: в библиотеку и на персонажей она попадает
  * по кнопке «Сохранить». Сохранение запускает живое обновление копий.
  *
- * Вторая вкладка — «Наложенное»: что висит на персонажах сцены и
- * игроков, с настоящими именами скрытых проклятий и кнопками стадий.
+ * Вторая вкладка — «Наложенное»: карточки персонажей с эффектами Кузни,
+ * настоящими именами скрытых проклятий и переключением стадий.
  */
 
 import { MODULE_ID, DRAG_BLOCK, DRAG_RECIPE, STAGE_UNITS } from "./constants.js";
@@ -31,8 +31,13 @@ const loc = (key) => game.i18n.localize(key);
 const fmt = (key, data) => game.i18n.format(key, data);
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 
-/** Перетаскивание блока внутри поля рецепта (смена порядка) */
+/** Перетаскивание строки внутри карточки (смена порядка) */
 const DRAG_CHIP = "BurnForgeChip";
+/** Сколько портретов целей показывать, остальные — числом */
+const MAX_TARGETS = 6;
+
+const LIB_FILTERS = ["all", "mine", "factory"];
+const APPLIED_SCOPES = ["scene", "players", "world"];
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static #instance = null;
@@ -44,6 +49,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 1180, height: 780 },
     actions: {
       switchTab: ForgeApp.#onSwitchTab,
+      libFilter: ForgeApp.#onLibFilter,
       selectRecipe: ForgeApp.#onSelectRecipe,
       toggleFolder: ForgeApp.#onToggleFolder,
       newRecipe: ForgeApp.#onNewRecipe,
@@ -58,10 +64,10 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       selectStage: ForgeApp.#onSelectStage,
       addStage: ForgeApp.#onAddStage,
       removeStage: ForgeApp.#onRemoveStage,
-      addBlock: ForgeApp.#onAddBlock,
+      openPicker: ForgeApp.#onOpenPicker,
+      pickBlock: ForgeApp.#onPickBlock,
+      toggleRule: ForgeApp.#onToggleRule,
       removeBlock: ForgeApp.#onRemoveBlock,
-      togglePalette: ForgeApp.#onTogglePalette,
-      toggleCategory: ForgeApp.#onToggleCategory,
       applyTargets: ForgeApp.#onApplyTargets,
       applyTargetsSave: ForgeApp.#onApplyTargetsSave,
       removeTargets: ForgeApp.#onRemoveTargets,
@@ -70,6 +76,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       revokeBlessing: ForgeApp.#onRevokeBlessing,
       exportLibrary: ForgeApp.#onExport,
       importLibrary: ForgeApp.#onImport,
+      appliedScope: ForgeApp.#onAppliedScope,
       appliedStage: ForgeApp.#onAppliedStage,
       appliedRemove: ForgeApp.#onAppliedRemove,
       appliedOpen: ForgeApp.#onAppliedOpen,
@@ -81,7 +88,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static PARTS = {
     main: {
       template: "modules/burn-effect-forge/templates/forge.hbs",
-      scrollable: [".bef-library-list", ".bef-editor-body", ".bef-palette-list", ".bef-applied-list"]
+      scrollable: [".bef-library-list", ".bef-card-body", ".bef-applied-list", ".bef-picker-items ul"]
     }
   };
 
@@ -94,10 +101,18 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Рецепт ещё ни разу не сохранён */
   #isNew = false;
   #stage = 0;
-  #paletteOpen = true;
   #collapsedFolders = new Set();
-  #collapsedCats = new Set();
-  #search = "";
+  #libFilter = "all";
+  #libSearch = "";
+  /** Открытый список выбора: "action" | "rule" | null */
+  #picker = null;
+  #pickerCat = null;
+  /** Правило, раскрытое для правки (uid блока) */
+  #openRule = null;
+  #appliedScope = "scene";
+  #appliedSearch = "";
+  /** Снимает слушатели документа, повешенные при прошлой отрисовке */
+  #docListeners = null;
 
   /* -------------------------------- Открытие ------------------------------- */
 
@@ -122,6 +137,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const app = ForgeApp.#instance;
     if (app?.rendered && app.#tab === "applied") app.render();
   }, 150);
+
+  /** Цели или выделение поменялись — обновить только колонку целей */
+  static refreshTargets = foundry.utils.debounce(() => {
+    const app = ForgeApp.#instance;
+    const el = app?.rendered ? app.element.querySelector(".bef-targets") : null;
+    if (el) el.innerHTML = app.#targetsHtml();
+  }, 50);
 
   /** Библиотека поменялась (другое окно, импорт) */
   static onLibraryChanged() {
@@ -149,6 +171,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!ok) return this;
       this.#dirty = false;
     }
+    this.#docListeners?.abort();
+    this.#docListeners = null;
+    this.#picker = null;
     return super.close(options);
   }
 
@@ -172,6 +197,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#dirty = false;
     this.#isNew = false;
     this.#stage = 0;
+    this.#picker = null;
+    this.#openRule = null;
   }
 
   /** Массив блоков текущей вкладки (основа или стадия) */
@@ -181,20 +208,40 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return this.#draft.stages[this.#stage - 1]?.blocks ?? this.#draft.blocks;
   }
 
+  /** Список, в котором лежит блок: основа или одна из стадий */
+  #listOf(uid) {
+    const d = this.#draft;
+    if (!d || !uid) return null;
+    for (const list of [d.blocks, ...d.stages.map((s) => s.blocks)]) {
+      if (list.some((b) => b.uid === uid)) return list;
+    }
+    return null;
+  }
+
+  #findBlock(uid) {
+    return this.#listOf(uid)?.find((b) => b.uid === uid) ?? null;
+  }
+
   async _prepareContext(_options) {
     const ctx = {
       tab: this.#tab,
-      isForge: this.#tab === "forge",
-      paletteOpen: this.#paletteOpen
+      isForge: this.#tab === "forge"
     };
     if (this.#tab === "applied") {
-      ctx.applied = appliedOverview();
+      ctx.applied = this.#appliedContext();
+      ctx.appliedSearch = this.#appliedSearch;
+      ctx.appliedScopes = APPLIED_SCOPES.map((id) => ({ id, label: loc(`BEF.Applied.Scope.${id}`), active: id === this.#appliedScope }));
       return ctx;
     }
     ctx.library = this.#libraryContext();
-    ctx.palette = this.#paletteContext();
-    ctx.search = this.#search;
-    if (this.#draft) ctx.editor = this.#editorContext();
+    ctx.libSearch = this.#libSearch;
+    ctx.libFilters = LIB_FILTERS.map((id) => ({ id, label: loc(`BEF.Library.Filter.${id}`), active: id === this.#libFilter }));
+    if (this.#draft) {
+      ctx.editor = this.#editorContext();
+      if (this.#picker && !this.#readonly) ctx.picker = this.#pickerContext();
+    }
+    ctx.deliver = this.#deliverContext();
+    ctx.targetsHtml = this.#targetsHtml();
     return ctx;
   }
 
@@ -204,7 +251,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const decorateRecipe = (r) => ({
       id: r.id, name: r.name, img: r.img, factory: !!r.factory,
       selected: r.id === selected,
-      stages: r.stages.length ? r.stages.length + 1 : 0
+      stages: r.stages.length ? r.stages.length + 1 : 0,
+      hidden: r.blocks.some((b) => b.type === "hidden"),
+      search: r.name.toLowerCase()
     });
     const decorate = (group) => ({
       folders: group.folders.map((f) => ({
@@ -215,57 +264,51 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       loose: group.loose.map(decorateRecipe)
     });
     const user = decorate(tree.user);
+    const factory = decorate(tree.factory);
     // Новый ещё не сохранённый рецепт виден в списке — в той папке, куда ляжет
     if (this.#isNew) {
-      const row = { id: this.#draft.id, name: this.#draft.name, img: this.#draft.img, selected: true, unsaved: true };
+      const row = { id: this.#draft.id, name: this.#draft.name, img: this.#draft.img, selected: true, unsaved: true,
+        search: this.#draft.name.toLowerCase() };
       const folder = user.folders.find((f) => f.id === this.#draft.folder);
       if (folder) {
         folder.recipes.push(row);
         folder.collapsed = false;
       } else user.loose.push(row);
     }
+    const userEmpty = !user.folders.length && !user.loose.length;
+    const f = this.#libFilter;
+    const sections = [];
+    // Свои сверху; пустой список «без папки» — место, куда бросить свой рецепт
+    if (f !== "factory") sections.push({ ...user, factory: false, showLoose: user.loose.length > 0 || user.folders.length > 0 });
+    if (f !== "mine") sections.push({ ...factory, factory: true, showLoose: factory.loose.length > 0 });
     return {
-      user,
-      factory: decorate(tree.factory),
-      userEmpty: !user.folders.length && !user.loose.length
+      sections,
+      empty: f === "mine" && userEmpty ? loc("BEF.Library.EmptyHint") : ""
     };
   }
 
-  #paletteContext() {
-    const inBase = this.#stage === 0;
-    const base = this.#draft?.blocks ?? [];
-    const cats = CATEGORIES.map((c) => {
-      const blocks = Object.values(BLOCKS).filter((b) => b.category === c.id).map((def) => {
-        const label = loc(`BEF.Block.${def.id}.Label`);
-        const missing = missingModules(def);
-        let disabled = "";
-        if (!inBase && c.rule) disabled = loc("BEF.Palette.RuleOnlyBase");
-        else if (def.single && base.some((b) => b.type === def.id)) disabled = loc("BEF.Palette.AlreadyUsed");
-        return {
-          type: def.id, label, icon: def.icon,
-          hint: loc(`BEF.Block.${def.id}.Hint`),
-          needs: missing.length ? fmt("BEF.Palette.Needs", { modules: missing.join(", ") }) : "",
-          disabled,
-          search: label.toLowerCase()
-        };
-      });
-      return { id: c.id, icon: c.icon, label: loc(`BEF.Category.${c.id}`), rule: !!c.rule,
-        collapsed: this.#collapsedCats.has(c.id), blocks };
-    });
+  /** Подпись «когда наступает» под именем стадии */
+  #stageWhen(stage) {
+    if (!stage) return loc("BEF.Stage.When.now");
+    const s = this.#draft.stages[stage - 1];
+    const units = s?.after?.units ?? "manual";
+    if (units === "manual") return loc("BEF.Stage.When.manual");
+    return fmt(`BEF.Stage.When.${units}`, { n: Number(s.after.value) || 0 });
+  }
 
-    // Готовые рецепты — вложить целиком
-    const recipes = Library.all()
-      .filter((r) => r.id !== this.#draft?.id)
-      .sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang))
-      .map((r) => ({
-        type: NESTED_BLOCK, recipeId: r.id, label: r.name, img: r.img,
-        hint: loc("BEF.Palette.NestHint"), search: r.name.toLowerCase(), disabled: ""
-      }));
-    cats.push({
-      id: "recipes", icon: "fa-solid fa-cubes", label: loc("BEF.Category.recipes"),
-      collapsed: this.#collapsedCats.has("recipes"), blocks: recipes, isRecipes: true
-    });
-    return cats;
+  /** Строка-сводка блока: «−1 к спасброскам Мудрости» */
+  #summaryOf(block) {
+    if (block.type === NESTED_BLOCK) {
+      const nested = Library.get(block.params?.recipeId);
+      return fmt("BEF.Editor.Nested", { name: nested?.name ?? block.params?.recipeId ?? "?" });
+    }
+    const def = getBlock(block.type);
+    if (!def) return fmt("BEF.Warn.UnknownBlock", { type: block.type });
+    try {
+      return def.summary?.(withDefaults(def, block.params)) || loc(`BEF.Block.${def.id}.Label`);
+    } catch {
+      return loc(`BEF.Block.${def.id}.Label`);
+    }
   }
 
   #paramView(def, block) {
@@ -313,8 +356,10 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #editorContext() {
     const d = this.#draft;
-    const stages = [{ index: 0, label: loc("BEF.Stage.Base"), active: this.#stage === 0 }];
-    d.stages.forEach((s, i) => stages.push({ index: i + 1, label: stageLabel(d, i + 1), active: this.#stage === i + 1 }));
+    const stages = [{ index: 0, label: loc("BEF.Stage.Base"), when: this.#stageWhen(0), active: this.#stage === 0 }];
+    d.stages.forEach((s, i) => stages.push({
+      index: i + 1, label: stageLabel(d, i + 1), when: this.#stageWhen(i + 1), active: this.#stage === i + 1
+    }));
 
     let stageSettings = null;
     if (this.#stage > 0) {
@@ -330,42 +375,144 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const folders = [{ value: "", label: loc("BEF.Folder.None"), selected: !d.folder }];
     for (const f of Library.userFolders()) folders.push({ value: f.id, label: f.name, selected: f.id === d.folder });
 
+    // Стадии накапливаются: на стадии действует всё, что выше
+    const inherited = [];
+    if (this.#stage > 0) {
+      const lists = [d.blocks, ...d.stages.slice(0, this.#stage - 1).map((s) => s.blocks)];
+      lists.forEach((list, i) => {
+        const from = fmt(i ? "BEF.Editor.FromStage" : "BEF.Editor.FromBase", { stage: stageLabel(d, i) });
+        for (const b of list) {
+          if (isRuleBlock(b.type)) continue;
+          const view = this.#blockView(b);
+          inherited.push({ icon: view.icon, img: view.img, text: this.#summaryOf(b), from });
+        }
+      });
+    }
+    const own = this.#stageBlocks().filter((b) => this.#stage > 0 || !isRuleBlock(b.type));
+
+    // Правила — плашками; заданные по умолчанию показаны бледно
+    const ruleBlocks = d.blocks.filter((b) => isRuleBlock(b.type));
+    if (this.#openRule && !ruleBlocks.some((b) => b.uid === this.#openRule)) this.#openRule = null;
+    const rules = ruleBlocks.map((b) => {
+      const def = getBlock(b.type);
+      return { uid: b.uid, icon: def?.icon ?? "fa-solid fa-question", text: this.#summaryOf(b),
+        hint: def ? loc(`BEF.Block.${def.id}.Label`) : "", open: b.uid === this.#openRule, broken: !def };
+    });
+    const ruleDefaults = [];
+    if (!ruleBlocks.some((b) => b.type === "duration")) {
+      ruleDefaults.push({ icon: BLOCKS.duration.icon, text: loc("BEF.Preview.Permanent") });
+    }
+    if (!ruleBlocks.some((b) => b.type === "stacking")) {
+      ruleDefaults.push({ icon: BLOCKS.stacking.icon, text: this.#summaryOf({ type: "stacking", params: {} }) });
+    }
+    const open = this.#openRule ? ruleBlocks.find((b) => b.uid === this.#openRule) : null;
+
+    let warnings = [];
+    try {
+      warnings = compileRecipe(d, { stage: this.#stage, resolve: this.#resolveForDraft }).warnings ?? [];
+    } catch (err) {
+      console.error(`${MODULE_ID} | сборка черновика`, err);
+    }
+
     return {
       draft: d,
       readonly: this.#readonly,
       dirty: this.#dirty,
       isNew: this.#isNew,
-      deliverable: this.#deliverable,
-      regionArmed: placementRecipe() === d.id,
       folders,
-      folderName: Library.folderName(d.folder),
       stages,
       stage: this.#stage,
       stageSettings,
-      blocks: this.#stageBlocks().map((b) => this.#blockView(b)),
-      preview: this.#previewHtml()
+      actionsTitle: d.stages.length
+        ? fmt("BEF.Editor.ActionsOnStage", { stage: stageLabel(d, this.#stage) })
+        : loc("BEF.Editor.Actions"),
+      inherited,
+      lines: own.map((b) => this.#blockView(b)),
+      rules,
+      ruleDefaults,
+      openRule: open ? this.#blockView(open) : null,
+      warnings
     };
   }
 
-  /** Итог сборки на текущей стадии: что получит персонаж */
-  #previewHtml() {
+  /** Всплывающий список действий или правил */
+  #pickerContext() {
+    const kind = this.#picker;
     const d = this.#draft;
-    if (!d) return "";
-    const compiled = compileRecipe(d, { stage: this.#stage, resolve: this.#resolveForDraft });
-    const lines = compiled.summary.filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join("");
-    const hidden = compiled.rules.hidden;
-    const rules = [];
-    rules.push(compiled.rules.duration
-      ? fmt("BEF.Preview.Duration", { value: compiled.rules.duration.value, units: loc(`BEF.Choice.Units.${compiled.rules.duration.units}`) })
-      : loc("BEF.Preview.Permanent"));
-    rules.push(fmt("BEF.Preview.Stacking", { mode: loc(`BEF.Choice.Stacking.${compiled.rules.stacking}`) }));
-    if (hidden) rules.push(fmt("BEF.Preview.Hidden", { name: esc(hidden.name || d.name) }));
-    const warnings = compiled.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
-    return `
-      <h4>${esc(fmt("BEF.Preview.Title", { stage: stageLabel(d, this.#stage) }))}</h4>
-      ${lines ? `<ul class="bef-preview-lines">${lines}</ul>` : `<p class="bef-muted">${loc("BEF.Preview.Empty")}</p>`}
-      <p class="bef-preview-rules">${rules.map(esc).join(" · ")}</p>
-      ${warnings ? `<ul class="bef-preview-warn">${warnings}</ul>` : ""}`;
+    const cats = CATEGORIES.filter((c) => !!c.rule === (kind === "rule"))
+      .map((c) => ({ id: c.id, icon: c.icon, label: loc(`BEF.Category.${c.id}`), rule: !!c.rule }));
+    if (kind === "action") cats.push({ id: "recipes", icon: "fa-solid fa-cubes", label: loc("BEF.Category.recipes") });
+    if (!cats.some((c) => c.id === this.#pickerCat)) this.#pickerCat = cats[0]?.id ?? null;
+    for (const c of cats) c.active = c.id === this.#pickerCat;
+
+    const ids = new Set(cats.map((c) => c.id));
+    const items = Object.values(BLOCKS).filter((b) => ids.has(b.category)).map((def) => {
+      const label = loc(`BEF.Block.${def.id}.Label`);
+      const hint = loc(`BEF.Block.${def.id}.Hint`);
+      const missing = missingModules(def);
+      const used = def.single && [d.blocks, ...d.stages.map((s) => s.blocks)].some((l) => l.some((b) => b.type === def.id));
+      return {
+        type: def.id, cat: def.category, icon: def.icon, label, hint,
+        needs: missing.length ? fmt("BEF.Palette.Needs", { modules: missing.join(", ") }) : "",
+        disabled: used ? loc("BEF.Palette.AlreadyUsed") : "",
+        search: `${label} ${hint}`.toLowerCase()
+      };
+    });
+    if (kind === "action") {
+      for (const r of Library.all().filter((x) => x.id !== d.id).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang))) {
+        items.push({ type: NESTED_BLOCK, recipeId: r.id, cat: "recipes", img: r.img, label: r.name,
+          hint: loc("BEF.Palette.NestHint"), disabled: "", search: r.name.toLowerCase() });
+      }
+    }
+    return { kind, action: kind === "action", rule: kind === "rule", cats, items };
+  }
+
+  #deliverContext() {
+    const d = this.#draft;
+    let note = "";
+    if (!d) note = loc("BEF.Deliver.PickEffect");
+    else if (!this.#deliverable) note = loc("BEF.Deliver.SaveFirst");
+    return {
+      ready: this.#deliverable,
+      hasDraft: !!d && !!Library.get(d.id),
+      regionArmed: !!d && placementRecipe() === d.id,
+      note
+    };
+  }
+
+  /** Колонка целей: портреты наведённых целей или выделенных токенов */
+  #targetsHtml() {
+    const tokens = pickTokens();
+    const targeted = game.user.targets.size > 0;
+    const title = `<h3>${esc(tokens.length ? fmt("BEF.Deliver.TargetsCount", { count: tokens.length }) : loc("BEF.Deliver.Targets"))}</h3>`;
+    if (!tokens.length) {
+      return `${title}<div class="bef-target-empty"><i class="fa-solid fa-crosshairs"></i><span>${esc(loc("BEF.Deliver.TargetsHint"))}</span></div>`;
+    }
+    const shown = tokens.length > MAX_TARGETS ? tokens.slice(0, MAX_TARGETS - 1) : tokens;
+    const figs = shown.map((t) => {
+      const img = t.actor?.img || t.document?.texture?.src || "icons/svg/mystery-man.svg";
+      return `<figure data-tooltip="${esc(t.name)}"><img src="${esc(img)}" alt=""><figcaption>${esc(t.name)}</figcaption></figure>`;
+    });
+    if (tokens.length > shown.length) figs.push(`<figure class="more"><span>+${tokens.length - shown.length}</span></figure>`);
+    const src = loc(targeted ? "BEF.Deliver.FromTargets" : "BEF.Deliver.FromSelected");
+    return `${title}<div class="bef-target-grid n${Math.min(figs.length, 3)}">${figs.join("")}</div><p class="bef-muted bef-small">${esc(src)}</p>`;
+  }
+
+  #appliedContext() {
+    return appliedOverview(this.#appliedScope).map((a) => ({
+      ...a,
+      search: [a.name, ...a.effects.flatMap((e) => [e.name, Library.get(e.recipeId)?.name ?? ""])].join(" ").toLowerCase(),
+      effects: a.effects.map((e) => {
+        const recipe = Library.get(e.recipeId);
+        const details = [];
+        if (e.hasStages && recipe) details.push(stageLabel(recipe, e.stageIndex));
+        details.push(e.sourceLabel);
+        if (e.hidden) details.push(fmt("BEF.Applied.SeesAs", { name: e.shownName }));
+        if (e.orphan) details.push(loc("BEF.Applied.Orphan"));
+        return { ...e, name: recipe?.name ?? e.name, details: details.join(" · "),
+          pips: Array.from({ length: e.stages }, (_, i) => i < e.stage) };
+      })
+    }));
   }
 
   /* -------------------------------- Отрисовка ------------------------------ */
@@ -373,6 +520,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onRender(context, options) {
     await super._onRender(context, options);
     const root = this.element;
+    this.#docListeners?.abort();
+    this.#docListeners = new AbortController();
 
     // Поля рецепта и стадии
     root.querySelectorAll("[data-field]").forEach((el) => {
@@ -380,25 +529,31 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (el.tagName !== "SELECT") el.addEventListener("input", (ev) => this.#onFieldChange(ev, { live: true }));
     });
 
-    // Настройки блоков
-    root.querySelectorAll(".bef-block [data-param]").forEach((el) => {
+    // Настройки действий и правил
+    root.querySelectorAll(".bef-line [data-param]").forEach((el) => {
       el.addEventListener("change", (ev) => this.#onParamChange(ev));
     });
 
-    // Поиск по палитре — без перерисовки
-    const search = root.querySelector(".bef-search");
-    search?.addEventListener("input", (ev) => {
-      this.#search = ev.target.value;
-      this.#applySearch();
+    // Поиск по библиотеке и по «Наложенному» — без перерисовки
+    root.querySelector(".bef-lib-search")?.addEventListener("input", (ev) => {
+      this.#libSearch = ev.target.value;
+      this.#applyLibSearch();
     });
-    this.#applySearch();
+    this.#applyLibSearch();
+    root.querySelector(".bef-applied-search")?.addEventListener("input", (ev) => {
+      this.#appliedSearch = ev.target.value;
+      this.#applyAppliedSearch();
+    });
+    this.#applyAppliedSearch();
+
+    this.#bindPicker(root);
 
     // Перетаскивание
     root.querySelectorAll("[data-drag]").forEach((el) => {
       el.addEventListener("dragstart", (ev) => this.#onDragStart(ev));
     });
-    const zone = root.querySelector(".bef-blocks");
-    if (zone) {
+    const zone = root.querySelector(".bef-sec .bef-lines:not(.bef-rule-edit)");
+    if (zone && !this.#readonly) {
       zone.addEventListener("dragover", (ev) => {
         ev.preventDefault();
         zone.classList.add("drag-over");
@@ -416,17 +571,87 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
   }
 
-  #applySearch() {
-    const q = this.#search.trim().toLowerCase();
-    const root = this.element;
-    root.querySelectorAll(".bef-pal-item").forEach((li) => {
+  /** Список выбора: категории и поиск без перерисовки, закрытие по Esc и клику мимо */
+  #bindPicker(root) {
+    const pop = root.querySelector(".bef-picker");
+    if (!pop) return;
+    const search = pop.querySelector(".bef-picker-search");
+    const filter = () => {
+      const q = search.value.trim().toLowerCase();
+      let any = false;
+      pop.querySelectorAll(".bef-picker-item").forEach((li) => {
+        const show = q ? li.dataset.search.includes(q) : li.dataset.cat === this.#pickerCat;
+        li.hidden = !show;
+        any ||= show;
+      });
+      pop.querySelector(".bef-picker-none").hidden = any;
+      pop.querySelectorAll(".bef-picker-cats a").forEach((a) => a.classList.toggle("active", !q && a.dataset.cat === this.#pickerCat));
+    };
+    pop.querySelectorAll(".bef-picker-cats a").forEach((a) => a.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      this.#pickerCat = a.dataset.cat;
+      search.value = "";
+      filter();
+    }));
+    search.addEventListener("input", filter);
+    filter();
+    // Внизу карточки не помещается — открыть вверх
+    const card = root.querySelector(".bef-card")?.getBoundingClientRect();
+    const box = pop.getBoundingClientRect();
+    if (card && box.bottom > card.bottom - 4) {
+      const above = box.top - card.top - pop.parentElement.offsetHeight - 8;
+      if (above > card.bottom - box.top) pop.classList.add("up");
+      if (Math.max(above, card.bottom - box.top) < box.height) pop.style.height = `${Math.max(200, Math.max(above, card.bottom - box.top - 8))}px`;
+    }
+    search.focus({ preventScroll: true });
+
+    const signal = this.#docListeners.signal;
+    const close = () => {
+      if (!this.#picker) return;
+      this.#picker = null;
+      this.render();
+    };
+    document.addEventListener("pointerdown", (ev) => {
+      if (pop.contains(ev.target) || ev.target.closest?.("[data-action='openPicker']")) return;
+      close();
+    }, { signal, capture: true });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        ev.stopPropagation();
+        close();
+      }
+    }, { signal, capture: true });
+  }
+
+  #applyLibSearch() {
+    const list = this.element?.querySelector(".bef-library-list");
+    if (!list) return;
+    const q = this.#libSearch.trim().toLowerCase();
+    list.classList.toggle("searching", !!q);
+    let any = false;
+    list.querySelectorAll(".bef-recipe").forEach((li) => {
       li.hidden = !!q && !li.dataset.search?.includes(q);
+      any ||= !li.hidden;
     });
-    root.querySelectorAll(".bef-cat").forEach((cat) => {
-      const any = [...cat.querySelectorAll(".bef-pal-item")].some((li) => !li.hidden);
-      cat.classList.toggle("search-empty", !!q && !any);
-      cat.classList.toggle("search-open", !!q && any);
+    list.querySelectorAll(".bef-folder").forEach((f) => {
+      f.hidden = !!q && ![...f.querySelectorAll(".bef-recipe")].some((li) => !li.hidden);
     });
+    const none = list.querySelector(".bef-search-none");
+    if (none) none.hidden = !q || any;
+  }
+
+  #applyAppliedSearch() {
+    const list = this.element?.querySelector(".bef-applied-list");
+    if (!list) return;
+    const q = this.#appliedSearch.trim().toLowerCase();
+    let any = false;
+    const cards = list.querySelectorAll(".bef-actor");
+    cards.forEach((c) => {
+      c.hidden = !!q && !c.dataset.search?.includes(q);
+      any ||= !c.hidden;
+    });
+    const none = list.querySelector(".bef-search-none");
+    if (none) none.hidden = !q || any || !cards.length;
   }
 
   #markDirty() {
@@ -435,11 +660,23 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     root?.querySelector(".bef-save")?.classList.add("dirty");
     root?.querySelectorAll(".bef-deliver button").forEach((b) => { b.disabled = true; });
     root?.querySelector(".bef-deliver")?.classList.add("locked");
+    const note = root?.querySelector(".bef-deliver-note");
+    if (note) {
+      note.hidden = false;
+      note.querySelector("span").textContent = loc("BEF.Deliver.SaveFirst");
+    }
   }
 
-  #refreshPreview() {
-    const el = this.element?.querySelector(".bef-preview");
-    if (el) el.innerHTML = this.#previewHtml();
+  /** Подписи правил-плашек меняются вместе с настройками */
+  #refreshRuleChips() {
+    const root = this.element;
+    if (!root || !this.#draft) return;
+    root.querySelectorAll(".bef-chip[data-uid]").forEach((chip) => {
+      const b = this.#findBlock(chip.dataset.uid);
+      if (!b) return;
+      const icon = chip.querySelector("i")?.outerHTML ?? "";
+      chip.innerHTML = `${icon} ${esc(this.#summaryOf(b))}`;
+    });
   }
 
   #onFieldChange(ev, { live = false } = {}) {
@@ -458,17 +695,15 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       default: return;
     }
     this.#markDirty();
-    if (live) return this.#refreshPreview();
-    // Вкладки стадий подписаны именами — их видно сразу
-    if (["stageName", "stageUnits"].includes(field)) this.render();
-    else this.#refreshPreview();
+    if (live) return;
+    // Вкладки стадий подписаны именами и сроками, новый рецепт виден в библиотеке
+    if (["stageName", "stageValue", "stageUnits", "folder"].includes(field) || (field === "name" && this.#isNew)) this.render();
   }
 
   #onParamChange(ev) {
     if (!this.#draft || this.#readonly) return;
     const el = ev.currentTarget;
-    const uid = el.closest(".bef-block")?.dataset.uid;
-    const block = this.#stageBlocks().find((b) => b.uid === uid);
+    const block = this.#findBlock(el.closest(".bef-line")?.dataset.uid);
     const def = getBlock(block?.type);
     if (!block || !def) return;
     const p = def.params.find((x) => x.key === el.dataset.param);
@@ -481,21 +716,21 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#markDirty();
     // От выбора зависят другие поля блока (например, «своё заклинание»)
     if (def.params.some((x) => x.showIf && p.key in x.showIf)) this.render();
-    else this.#refreshPreview();
+    else this.#refreshRuleChips();
   }
 
   /* ----------------------------- Перетаскивание ---------------------------- */
 
   #onDragStart(ev) {
     const el = ev.currentTarget;
+    // Поля внутри строки тянуть не надо — там выделяют текст
+    if (el.dataset.drag === "chip" && ev.target.closest?.("input, select, textarea")) return ev.preventDefault();
     let data;
     switch (el.dataset.drag) {
-      case "block": data = { type: DRAG_BLOCK, blockType: el.dataset.blockType }; break;
       case "recipe": data = { type: DRAG_RECIPE, recipeId: el.dataset.recipeId }; break;
       case "chip": data = { type: DRAG_CHIP, uid: el.dataset.uid }; break;
       default: return;
     }
-    if (el.classList.contains("disabled")) return ev.preventDefault();
     ev.dataTransfer.setData("text/plain", JSON.stringify(data));
     ev.dataTransfer.effectAllowed = "copyMove";
   }
@@ -513,7 +748,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     ev.currentTarget.classList.remove("drag-over");
     const data = this.#readDrop(ev);
     if (!data || !this.#draft || this.#readonly) return;
-    const before = ev.target.closest(".bef-block")?.dataset.uid ?? null;
+    const before = ev.target.closest(".bef-line:not(.inherited)")?.dataset.uid ?? null;
     if (data.type === DRAG_BLOCK) this.#addBlock(data.blockType, { before });
     else if (data.type === DRAG_RECIPE) this.#addBlock(NESTED_BLOCK, { recipeId: data.recipeId, before });
     else if (data.type === DRAG_CHIP) this.#moveBlock(data.uid, before);
@@ -533,19 +768,25 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #addBlock(type, { recipeId = null, before = null } = {}) {
     if (!this.#draft || this.#readonly) return;
-    const list = this.#stageBlocks();
     let block;
+    let list = this.#stageBlocks();
     if (type === NESTED_BLOCK) {
       if (!recipeId || recipeId === this.#draft.id) return ui.notifications.warn(loc("BEF.Notify.NestSelf"));
       block = { uid: randomId(), type, params: { recipeId } };
     } else {
       const def = getBlock(type);
       if (!def) return;
-      if (isRuleBlock(type) && this.#stage > 0) return ui.notifications.warn(loc("BEF.Palette.RuleOnlyBase"));
-      if (def.single && this.#draft.blocks.some((b) => b.type === type)) {
+      const all = [this.#draft.blocks, ...this.#draft.stages.map((s) => s.blocks)];
+      if (def.single && all.some((l) => l.some((b) => b.type === type))) {
         return ui.notifications.warn(loc("BEF.Palette.AlreadyUsed"));
       }
       block = { uid: randomId(), type, params: withDefaults(def, {}) };
+      // Правила действуют на эффект целиком и живут в основе
+      if (isRuleBlock(type)) {
+        list = this.#draft.blocks;
+        before = null;
+        this.#openRule = def.params?.length ? block.uid : null;
+      }
     }
     const i = before ? list.findIndex((b) => b.uid === before) : -1;
     if (i >= 0) list.splice(i, 0, block);
@@ -581,6 +822,14 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onSwitchTab(_ev, target) {
     this.#tab = target.dataset.tab;
+    this.#picker = null;
+    this.render();
+  }
+
+  static #onLibFilter(_ev, target) {
+    const f = target.dataset.filter;
+    if (!LIB_FILTERS.includes(f) || f === this.#libFilter) return;
+    this.#libFilter = f;
     this.render();
   }
 
@@ -607,12 +856,17 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#isNew = true;
     this.#dirty = true;
     this.#stage = 0;
+    this.#picker = null;
+    this.#openRule = null;
+    if (this.#libFilter === "factory") this.#libFilter = "all";
     this.render();
   }
 
   static async #onNewFolder() {
     const name = await promptText(loc("BEF.Folder.New"), loc("BEF.Folder.Name"), loc("BEF.Folder.New"));
-    if (name) await Library.createFolder(name);
+    if (!name) return;
+    if (this.#libFilter === "factory") this.#libFilter = "all";
+    await Library.createFolder(name);
   }
 
   static async #onRenameFolder(_ev, target) {
@@ -659,6 +913,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const copy = await Library.duplicate(src.id);
     if (!copy) return;
     this.#select(copy.id);
+    if (this.#libFilter === "factory") this.#libFilter = "all";
     ui.notifications.info(fmt("BEF.Notify.Copied", { name: copy.name }));
     this.render();
   }
@@ -693,6 +948,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onSelectStage(_ev, target) {
     this.#stage = Number(target.dataset.stage) || 0;
+    this.#picker = null;
     this.render();
   }
 
@@ -700,6 +956,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.#draft || this.#readonly) return;
     this.#draft.stages.push({ uid: randomId(), name: "", after: { value: 1, units: "days" }, blocks: [] });
     this.#stage = this.#draft.stages.length;
+    this.#picker = null;
     this.#dirty = true;
     this.render();
   }
@@ -720,33 +977,35 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  static #onAddBlock(_ev, target) {
+  static #onOpenPicker(_ev, target) {
+    if (!this.#draft || this.#readonly) return;
+    const kind = target.dataset.picker === "rule" ? "rule" : "action";
+    if (this.#picker !== kind) this.#pickerCat = null;
+    this.#picker = this.#picker === kind ? null : kind;
+    this.render();
+  }
+
+  static #onPickBlock(_ev, target) {
     if (target.classList.contains("disabled")) return;
-    const type = target.dataset.blockType;
-    this.#addBlock(type, { recipeId: target.dataset.recipeId ?? null });
+    this.#picker = null;
+    this.#addBlock(target.dataset.blockType, { recipeId: target.dataset.recipeId ?? null });
+  }
+
+  static #onToggleRule(_ev, target) {
+    const uid = target.dataset.uid;
+    this.#openRule = this.#openRule === uid ? null : uid;
+    this.render();
   }
 
   static #onRemoveBlock(_ev, target) {
     if (this.#readonly) return;
-    const uid = target.closest(".bef-block")?.dataset.uid;
-    const list = this.#stageBlocks();
-    const i = list.findIndex((b) => b.uid === uid);
+    const uid = target.closest(".bef-line")?.dataset.uid;
+    const list = this.#listOf(uid);
+    const i = list?.findIndex((b) => b.uid === uid) ?? -1;
     if (i < 0) return;
     list.splice(i, 1);
+    if (this.#openRule === uid) this.#openRule = null;
     this.#dirty = true;
-    this.render();
-  }
-
-  static #onTogglePalette() {
-    this.#paletteOpen = !this.#paletteOpen;
-    this.render();
-  }
-
-  static #onToggleCategory(_ev, target) {
-    const id = target.closest("[data-category]")?.dataset.category;
-    if (!id) return;
-    if (this.#collapsedCats.has(id)) this.#collapsedCats.delete(id);
-    else this.#collapsedCats.add(id);
     this.render();
   }
 
@@ -857,6 +1116,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ------------------------------- Наложенное ------------------------------ */
 
+  static #onAppliedScope(_ev, target) {
+    const s = target.dataset.scope;
+    if (!APPLIED_SCOPES.includes(s) || s === this.#appliedScope) return;
+    this.#appliedScope = s;
+    this.render();
+  }
+
   static async #onAppliedStage(_ev, target) {
     const effect = await fromUuid(target.dataset.uuid);
     if (!effect) return;
@@ -913,7 +1179,7 @@ async function saveDialog() {
     window: { title: loc("BEF.Deliver.SaveTitle") },
     content,
     ok: {
-      label: loc("BEF.Deliver.Apply"),
+      label: loc("BEF.Deliver.ApplyBig"),
       callback: (_ev, button) => ({ ability: button.form.elements.ability.value, dc: Number(button.form.elements.dc.value) || 13 })
     }
   }).catch(() => null);
@@ -940,7 +1206,7 @@ async function spellDialog(recipe) {
     <div class="form-group"><label>${loc("BEF.Spell.Where")}</label><select name="where">
       ${opt("items", loc("BEF.Spell.WhereItems"), "items")}${opt("tokens", loc("BEF.Spell.WhereTokens"), "items")}</select></div>`;
   return DialogV2.prompt({
-    window: { title: loc("BEF.Deliver.Spell") },
+    window: { title: loc("BEF.Deliver.SpellMake") },
     position: { width: 420 },
     content,
     ok: {
@@ -955,3 +1221,4 @@ async function spellDialog(recipe) {
 
 Hooks.on(LIBRARY_HOOK, () => ForgeApp.onLibraryChanged());
 onPlacementChange(() => ForgeApp.onPlacementChanged());
+for (const hook of ["targetToken", "controlToken", "canvasReady"]) Hooks.on(hook, () => ForgeApp.refreshTargets());

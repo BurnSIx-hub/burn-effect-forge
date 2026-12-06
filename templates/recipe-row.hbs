@@ -1,15 +1,16 @@
-{{!-- Строка рецепта в библиотеке. Тянется в конструктор (вложить), на токен или лист (наложить), в папку (переложить). --}}
+{{!-- Строка рецепта в библиотеке. Тянется в карточку (вложить), на токен или лист (наложить), в папку (переложить). --}}
 {{#if unsaved}}
-<li class="bef-recipe selected bef-new">
+<li class="bef-recipe selected bef-new" data-search="{{search}}">
   <img src="{{img}}" alt="" draggable="false">
   <span class="bef-recipe-name">{{name}}</span>
-  <span class="bef-badge">{{localize "BEF.Recipe.Unsaved"}}</span>
+  <span class="bef-pill">{{localize "BEF.Recipe.Unsaved"}}</span>
 </li>
 {{else}}
-<li class="bef-recipe {{#if selected}}selected{{/if}}" data-action="selectRecipe" data-recipe-id="{{id}}"
+<li class="bef-recipe {{#if selected}}selected{{/if}}" data-action="selectRecipe" data-recipe-id="{{id}}" data-search="{{search}}"
     data-drag="recipe" draggable="true" data-tooltip="{{localize 'BEF.Library.DragHint'}}">
   <img src="{{img}}" alt="" draggable="false">
   <span class="bef-recipe-name">{{name}}</span>
-  {{#if stages}}<span class="bef-badge" data-tooltip="{{localize 'BEF.Library.Stages'}}">{{stages}}</span>{{/if}}
+  {{#if hidden}}<i class="bef-muted fa-solid fa-eye-slash"></i>{{/if}}
+  {{#if stages}}<span class="bef-pill">{{stages}}</span>{{/if}}
 </li>
 {{/if}}

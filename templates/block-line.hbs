@@ -1,0 +1,27 @@
+{{!-- Строка действия или правила: значок, название, настройки в строку. Тянется за ручку — меняет порядок. --}}
+<div class="bef-line {{#if rule}}rule{{/if}} {{#if broken}}broken{{/if}} {{#if nested}}nested{{/if}}"
+     data-uid="{{uid}}" data-drag="chip" draggable="{{#if @root.editor.readonly}}false{{else}}true{{/if}}">
+  {{#if img}}<img class="bef-line-img" src="{{img}}" alt="">{{else}}<i class="bef-line-icon {{icon}}"></i>{{/if}}
+  <div class="bef-line-main">
+    <span class="bef-line-title" data-tooltip="{{hint}}">{{label}}
+      {{#if needs}}<i class="bef-needs fa-solid fa-plug-circle-exclamation" data-tooltip="{{needs}}"></i>{{/if}}
+    </span>
+    {{#each params}}
+    <label class="bef-param bef-param-{{type}}" {{#if hidden}}hidden{{/if}}>
+      <span>{{label}}</span>
+      {{#if isSelect}}
+      <select data-param="{{key}}" {{#if @root.editor.readonly}}disabled{{/if}}>{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      {{else if isBool}}
+      <input type="checkbox" data-param="{{key}}" {{#if value}}checked{{/if}} {{#if @root.editor.readonly}}disabled{{/if}}>
+      {{else if isTextarea}}
+      <textarea data-param="{{key}}" rows="2" {{#if @root.editor.readonly}}disabled{{/if}}>{{value}}</textarea>
+      {{else}}
+      <input type="{{inputType}}" data-param="{{key}}" value="{{value}}" {{#if @root.editor.readonly}}disabled{{/if}}>
+      {{/if}}
+    </label>
+    {{/each}}
+  </div>
+  {{#unless @root.editor.readonly}}
+  <button type="button" class="bef-remove" data-action="removeBlock" data-tooltip="{{localize 'BEF.Block.Remove'}}"><i class="fa-solid fa-xmark"></i></button>
+  {{/unless}}
+</div>

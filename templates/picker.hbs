@@ -1,0 +1,25 @@
+{{!-- Всплывающий выбор действия или правила: категории слева, варианты с подсказками справа. --}}
+<div class="bef-picker" data-picker-kind="{{kind}}">
+  <nav class="bef-picker-cats">
+    {{#each cats}}
+    <a class="{{#if active}}active{{/if}} {{#if rule}}rule{{/if}}" data-cat="{{id}}"><i class="{{icon}}"></i> {{label}}</a>
+    {{/each}}
+  </nav>
+  <div class="bef-picker-items">
+    <input type="search" class="bef-picker-search" placeholder="{{localize 'BEF.Picker.Search'}}" autocomplete="off">
+    <ul>
+      {{#each items}}
+      <li class="bef-picker-item {{#if disabled}}disabled{{/if}}" data-cat="{{cat}}" data-search="{{search}}"
+          data-action="pickBlock" data-block-type="{{type}}" {{#if recipeId}}data-recipe-id="{{recipeId}}"{{/if}}
+          {{#if disabled}}data-tooltip="{{disabled}}"{{/if}}>
+        {{#if img}}<img src="{{img}}" alt="">{{else}}<i class="{{icon}}"></i>{{/if}}
+        <div>
+          <span>{{label}} {{#if needs}}<i class="bef-needs fa-solid fa-plug-circle-exclamation"></i>{{/if}}</span>
+          <small>{{#if needs}}{{needs}} · {{/if}}{{hint}}</small>
+        </div>
+      </li>
+      {{/each}}
+      <li class="bef-muted bef-picker-none" hidden>{{localize "BEF.Picker.Nothing"}}</li>
+    </ul>
+  </div>
+</div>

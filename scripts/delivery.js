@@ -254,13 +254,18 @@ export async function revokeBlessing(recipeId, actors) {
 /* ----------------------------- Сводка по сцене ---------------------------- */
 
 /**
- * Что сейчас наложено на персонажей текущей сцены и персонажей игроков:
- * для вкладки «Наложенное» в окне Кузни.
+ * Что сейчас наложено на персонажей: для вкладки «Наложенное» в окне Кузни.
+ * @param {"scene"|"players"|"world"} scope  токены этой сцены, персонажи
+ *   игроков или все персонажи мира вместе с токенами сцены
  */
-export function appliedOverview() {
+export function appliedOverview(scope = "scene") {
   const actors = new Map();
-  for (const token of canvas?.scene?.tokens ?? []) if (token.actor) actors.set(token.actor.uuid, token.actor);
-  for (const actor of game.actors) if (actor.hasPlayerOwner) actors.set(actor.uuid, actor);
+  if (scope !== "players") {
+    for (const token of canvas?.scene?.tokens ?? []) if (token.actor) actors.set(token.actor.uuid, token.actor);
+  }
+  for (const actor of game.actors) {
+    if (scope === "world" || (scope === "players" && actor.hasPlayerOwner)) actors.set(actor.uuid, actor);
+  }
 
   const rows = [];
   for (const actor of actors.values()) {
@@ -276,6 +281,8 @@ export function appliedOverview() {
         shownName: effect.name,
         img: effect.img,
         hidden: !!f.rules?.hidden,
+        recipeId: f.recipeId,
+        stageIndex: f.stage ?? 0,
         stage: (f.stage ?? 0) + 1,
         stages,
         hasStages: stages > 1,
