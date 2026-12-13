@@ -113,6 +113,12 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #appliedSearch = "";
   /** Снимает слушатели документа, повешенные при прошлой отрисовке */
   #docListeners = null;
+  /** Следит за кнопкой мыши, пока окно открыто */
+  #pressListeners = null;
+  #pressed = false;
+  #renderPending = false;
+  /** Открытый вопрос о несохранённых правках */
+  #asking = null;
 
   /* -------------------------------- Открытие ------------------------------- */
 
@@ -123,7 +129,11 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!Library.loaded || Library.userBroken) await Library.load();
     this.#instance ??= new ForgeApp();
     const app = this.#instance;
-    if (recipeId && Library.get(recipeId)) app.#select(recipeId);
+    if (recipeId && Library.get(recipeId)) {
+      // Свой недописанный черновик молча не бросаем
+      if (recipeId !== app.#draft?.id && (await app.#confirmLeave())) app.#select(recipeId);
+      app.#tab = "forge";
+    }
     await app.render({ force: true });
     return app;
   }
@@ -163,16 +173,12 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async close(options = {}) {
-    if (this.#dirty && !options.force) {
-      const ok = await DialogV2.confirm({
-        window: { title: loc("BEF.Title") },
-        content: `<p>${loc("BEF.Confirm.DiscardClose")}</p>`
-      });
-      if (!ok) return this;
-      this.#dirty = false;
-    }
+    if (!options.force && !(await this.#confirmLeave())) return this;
     this.#docListeners?.abort();
     this.#docListeners = null;
+    this.#pressListeners?.abort();
+    this.#pressListeners = null;
+    this.#pressed = this.#renderPending = false;
     this.#picker = null;
     return super.close(options);
   }
@@ -266,7 +272,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const user = decorate(tree.user);
     const factory = decorate(tree.factory);
     // Новый ещё не сохранённый рецепт виден в списке — в той папке, куда ляжет
-    if (this.#isNew) {
+    if (this.#isNew && !Library.get(this.#draft.id)) {
       const row = { id: this.#draft.id, name: this.#draft.name, img: this.#draft.img, selected: true, unsaved: true,
         search: this.#draft.name.toLowerCase() };
       const folder = user.folders.find((f) => f.id === this.#draft.folder);
@@ -356,6 +362,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #editorContext() {
     const d = this.#draft;
+    this.#stage = Math.min(this.#stage, d.stages.length);
     const stages = [{ index: 0, label: loc("BEF.Stage.Base"), when: this.#stageWhen(0), active: this.#stage === 0 }];
     d.stages.forEach((s, i) => stages.push({
       index: i + 1, label: stageLabel(d, i + 1), when: this.#stageWhen(i + 1), active: this.#stage === i + 1
@@ -423,9 +430,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       stages,
       stage: this.#stage,
       stageSettings,
-      actionsTitle: d.stages.length
-        ? fmt("BEF.Editor.ActionsOnStage", { stage: stageLabel(d, this.#stage) })
-        : loc("BEF.Editor.Actions"),
+      actionsTitle: this.#actionsTitle(),
       inherited,
       lines: own.map((b) => this.#blockView(b)),
       rules,
@@ -522,6 +527,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const root = this.element;
     this.#docListeners?.abort();
     this.#docListeners = new AbortController();
+    this.#watchPress();
 
     // Поля рецепта и стадии
     root.querySelectorAll("[data-field]").forEach((el) => {
@@ -548,6 +554,11 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     this.#bindPicker(root);
 
+    // Строку тянут за неё саму: в полях мышью выделяют текст
+    root.querySelectorAll(".bef-line[draggable='true']").forEach((line) => {
+      line.addEventListener("pointerdown", (ev) => { line.draggable = !ev.target.closest("input, select, textarea"); });
+    });
+
     // Перетаскивание
     root.querySelectorAll("[data-drag]").forEach((el) => {
       el.addEventListener("dragstart", (ev) => this.#onDragStart(ev));
@@ -569,6 +580,31 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
       el.addEventListener("drop", (ev) => this.#onDropFolder(ev, el.dataset.dropFolder || null));
     });
+  }
+
+  #watchPress() {
+    if (this.#pressListeners) return;
+    this.#pressListeners = new AbortController();
+    const opts = { signal: this.#pressListeners.signal, capture: true };
+    document.addEventListener("pointerdown", () => { this.#pressed = true; }, opts);
+    // Щелчок приходит сразу после pointerup — перерисовать уже после него
+    const release = () => setTimeout(() => {
+      this.#pressed = false;
+      if (!this.#renderPending) return;
+      this.#renderPending = false;
+      if (this.rendered) this.render();
+    }, 0);
+    document.addEventListener("pointerup", release, opts);
+    document.addEventListener("pointercancel", release, opts);
+  }
+
+  /**
+   * Перерисовать, не съев щелчок: поле теряет фокус при нажатии кнопки мыши,
+   * и замена разметки до отпускания уносит кнопку, по которой щёлкают.
+   */
+  #renderSoon() {
+    if (this.#pressed) this.#renderPending = true;
+    else this.render();
   }
 
   /** Список выбора: категории и поиск без перерисовки, закрытие по Esc и клику мимо */
@@ -609,7 +645,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const close = () => {
       if (!this.#picker) return;
       this.#picker = null;
-      this.render();
+      this.#renderSoon();
     };
     document.addEventListener("pointerdown", (ev) => {
       if (pop.contains(ev.target) || ev.target.closest?.("[data-action='openPicker']")) return;
@@ -695,9 +731,27 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       default: return;
     }
     this.#markDirty();
-    if (live) return;
-    // Вкладки стадий подписаны именами и сроками, новый рецепт виден в библиотеке
-    if (["stageName", "stageValue", "stageUnits", "folder"].includes(field) || (field === "name" && this.#isNew)) this.render();
+    this.#refreshLabels();
+    if (!live && ["stageUnits", "folder"].includes(field)) this.#renderSoon();
+  }
+
+  /** Имя и срок повторены в библиотеке, на вкладке стадии и в заголовке */
+  #refreshLabels() {
+    const root = this.element;
+    const row = root?.querySelector(".bef-new .bef-recipe-name");
+    if (row) row.textContent = this.#draft.name;
+    const tab = root?.querySelector(".bef-stage-tab.active");
+    if (!tab) return;
+    tab.querySelector("span").textContent = stageLabel(this.#draft, this.#stage);
+    tab.querySelector("small").textContent = this.#stageWhen(this.#stage);
+    const title = root.querySelector(".bef-actions-title");
+    if (title) title.textContent = this.#actionsTitle();
+  }
+
+  #actionsTitle() {
+    return this.#draft.stages.length
+      ? fmt("BEF.Editor.ActionsOnStage", { stage: stageLabel(this.#draft, this.#stage) })
+      : loc("BEF.Editor.Actions");
   }
 
   #onParamChange(ev) {
@@ -715,7 +769,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     block.params[p.key] = value;
     this.#markDirty();
     // От выбора зависят другие поля блока (например, «своё заклинание»)
-    if (def.params.some((x) => x.showIf && p.key in x.showIf)) this.render();
+    if (def.params.some((x) => x.showIf && p.key in x.showIf)) this.#renderSoon();
     else this.#refreshRuleChips();
   }
 
@@ -723,8 +777,6 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #onDragStart(ev) {
     const el = ev.currentTarget;
-    // Поля внутри строки тянуть не надо — там выделяют текст
-    if (el.dataset.drag === "chip" && ev.target.closest?.("input, select, textarea")) return ev.preventDefault();
     let data;
     switch (el.dataset.drag) {
       case "recipe": data = { type: DRAG_RECIPE, recipeId: el.dataset.recipeId }; break;
@@ -809,15 +861,58 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* -------------------------------- Действия ------------------------------- */
 
-  /** Перед уходом с изменённого черновика — спросить */
+  /** Перед уходом с изменённого черновика — спросить. false — остаёмся */
   async #confirmLeave() {
     if (!this.#dirty) return true;
-    const ok = await DialogV2.confirm({
+    this.#asking ??= this.#askUnsaved().finally(() => { this.#asking = null; });
+    return this.#asking;
+  }
+
+  async #askUnsaved() {
+    const choice = await DialogV2.wait({
+      classes: ["bef-dialog"],
       window: { title: loc("BEF.Title") },
-      content: `<p>${loc("BEF.Confirm.Discard")}</p>`
+      content: `<p>${esc(fmt("BEF.Confirm.SaveChanges", { name: this.#draft.name }))}</p>`,
+      buttons: [
+        { action: "save", label: loc("BEF.Confirm.Save"), icon: "fa-solid fa-floppy-disk", default: true },
+        { action: "discard", label: loc("BEF.Confirm.DontSave") },
+        { action: "cancel", label: loc("BEF.Confirm.Cancel") }
+      ],
+      rejectClose: false
     });
-    if (ok) this.#dirty = false;
-    return ok;
+    if (choice === "save") {
+      await this.#save();
+      return !this.#dirty;
+    }
+    if (choice !== "discard") return false;
+    this.#revert();
+    return true;
+  }
+
+  /** Вернуть сохранённую версию; ни разу не сохранённый рецепт закрыть */
+  #revert() {
+    const id = this.#draft?.id;
+    this.#draft = null;
+    this.#dirty = false;
+    this.#isNew = false;
+    if (id) this.#select(id);
+  }
+
+  async #save() {
+    const draft = this.#draft;
+    const sent = JSON.stringify(draft);
+    const saved = await Library.saveRecipe(draft);
+    // Пока файл писался, черновик могли править или сменить — правки не терять
+    if (this.#draft === draft) {
+      this.#isNew = false;
+      if (JSON.stringify(draft) === sent) {
+        this.#draft = foundry.utils.deepClone(saved);
+        this.#dirty = false;
+      }
+      if (this.rendered) this.#renderSoon();
+    }
+    const n = await syncAll();
+    ui.notifications.info(n ? fmt("BEF.Notify.SavedSynced", { name: saved.name, count: n }) : fmt("BEF.Notify.Saved", { name: saved.name }));
   }
 
   static #onSwitchTab(_ev, target) {
@@ -880,6 +975,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const id = target.closest("[data-folder-id]")?.dataset.folderId;
     const ok = await DialogV2.confirm({
       window: { title: loc("BEF.Folder.Delete") },
+      classes: ["bef-dialog"],
+      yes: { label: loc("BEF.Confirm.Delete"), icon: "fa-solid fa-trash" },
+      no: { label: loc("BEF.Confirm.Cancel"), icon: "" },
       content: `<p>${fmt("BEF.Confirm.DeleteFolder", { name: esc(Library.folderName(id)) })}</p>`
     });
     if (ok) await Library.deleteFolder(id);
@@ -887,31 +985,21 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onSaveRecipe() {
     if (!this.#draft || this.#readonly) return;
-    const saved = await Library.saveRecipe(this.#draft);
-    this.#draft = foundry.utils.deepClone(saved);
-    this.#dirty = false;
-    this.#isNew = false;
-    const n = await syncAll();
-    ui.notifications.info(n ? fmt("BEF.Notify.SavedSynced", { name: saved.name, count: n }) : fmt("BEF.Notify.Saved", { name: saved.name }));
-    this.render();
+    await this.#save();
   }
 
   static async #onRevertRecipe() {
     if (!this.#draft) return;
-    if (this.#isNew) {
-      this.#draft = null;
-      this.#isNew = false;
-      this.#dirty = false;
-    } else this.#select(this.#draft.id);
+    this.#revert();
     this.render();
   }
 
   static async #onDuplicateRecipe() {
     if (!this.#draft) return;
+    const { id } = this.#draft;
     if (!(await this.#confirmLeave())) return;
-    const src = Library.get(this.#draft.id) ?? this.#draft;
-    const copy = await Library.duplicate(src.id);
-    if (!copy) return;
+    const copy = await Library.duplicate(id);
+    if (!copy) return void this.render();
     this.#select(copy.id);
     if (this.#libFilter === "factory") this.#libFilter = "all";
     ui.notifications.info(fmt("BEF.Notify.Copied", { name: copy.name }));
@@ -923,6 +1011,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.#isNew) return ForgeApp.#onRevertRecipe.call(this);
     const ok = await DialogV2.confirm({
       window: { title: loc("BEF.Recipe.Delete") },
+      classes: ["bef-dialog"],
+      yes: { label: loc("BEF.Confirm.Delete"), icon: "fa-solid fa-trash" },
+      no: { label: loc("BEF.Confirm.Cancel"), icon: "" },
       content: `<p>${fmt("BEF.Confirm.DeleteRecipe", { name: esc(this.#draft.name) })}</p>`
     });
     if (!ok) return;
@@ -967,6 +1058,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.blocks.length) {
       const ok = await DialogV2.confirm({
         window: { title: loc("BEF.Stage.Remove") },
+        classes: ["bef-dialog"],
+        yes: { label: loc("BEF.Confirm.Delete"), icon: "fa-solid fa-trash" },
+        no: { label: loc("BEF.Confirm.Cancel"), icon: "" },
         content: `<p>${fmt("BEF.Confirm.DeleteStage", { name: esc(stageLabel(this.#draft, this.#stage)) })}</p>`
       });
       if (!ok) return;
@@ -1059,6 +1153,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!actors.length) {
       const ok = await DialogV2.confirm({
         window: { title: loc("BEF.Deliver.Blessing") },
+        classes: ["bef-dialog"],
+        yes: { label: loc("BEF.Confirm.Put"), icon: "fa-solid fa-suitcase" },
+        no: { label: loc("BEF.Confirm.Cancel"), icon: "" },
         content: `<p>${loc("BEF.Confirm.BlessingToItems")}</p>`
       });
       if (!ok) return;

@@ -116,7 +116,7 @@
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 250px;
+  grid-template-columns: 250px minmax(0, 1fr) 266px;
 }
 
 /* ------------------------------ Библиотека ---------------------------------- */
@@ -213,6 +213,9 @@
   gap: 14px;
 }
 
+/* Кнопки вопроса — в одну строку */
+.bef-dialog .form-footer button { white-space: nowrap; flex: 1 0 auto; }
+
 .bef-card-head { display: flex; gap: 14px; align-items: flex-start; }
 
 .bef-img {
@@ -230,7 +233,7 @@
 
 .bef-head-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .bef-app .bef-name { font-size: var(--font-size-20); height: 34px; font-weight: 600; }
-.bef-app .bef-description { min-height: 46px; resize: vertical; font-family: var(--font-body); font-size: var(--font-size-13); }
+.bef-app .bef-description { field-sizing: content; min-height: 46px; max-height: 220px; resize: vertical; font-family: var(--font-body); font-size: var(--font-size-13); }
 
 .bef-folder-pick { display: flex; align-items: center; gap: 6px; color: var(--bef-muted); }
 .bef-folder-pick select { width: auto; max-width: 220px; height: 24px; font-size: var(--font-size-12); }
@@ -266,7 +269,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px;
   margin: -6px 0 0;
   padding: 8px 10px;
   border: 1px solid var(--bef-line);
@@ -279,6 +282,17 @@
 .bef-stage-settings select { width: auto; }
 .bef-stage-settings .bef-icon-btn { margin-left: auto; }
 .bef-hint-icon { color: var(--bef-muted); cursor: help; }
+
+/* Узкая карточка: место — имени, а не картинке */
+.bef-card-body { container-type: inline-size; }
+@container (max-width: 440px) {
+  .bef-card-head .bef-img { width: 56px; height: 56px; }
+  .bef-card-head { gap: 10px; }
+  .bef-app .bef-name { font-size: var(--font-size-16); }
+  .bef-app .bef-stage-settings { gap: 8px; }
+  .bef-app .bef-stage-settings .bef-short { width: 48px; }
+  .bef-app .bef-stage-settings select { width: 120px; }
+}
 
 /* Секции карточки */
 .bef-sec { display: flex; flex-direction: column; gap: 6px; }

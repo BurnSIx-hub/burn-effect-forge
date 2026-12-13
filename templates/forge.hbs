@@ -108,7 +108,7 @@
         <nav class="bef-stages">
           {{#each editor.stages}}
           <a class="bef-stage-tab {{#if active}}active{{/if}}" data-action="selectStage" data-stage="{{index}}">
-            {{label}}<small>{{when}}</small>
+            <span>{{label}}</span><small>{{when}}</small>
           </a>
           {{/each}}
           {{#unless editor.readonly}}
@@ -138,7 +138,7 @@
 
         {{!-- Действия --}}
         <section class="bef-sec">
-          <h3>{{editor.actionsTitle}}</h3>
+          <h3 class="bef-actions-title">{{editor.actionsTitle}}</h3>
           <div class="bef-lines {{#unless editor.lines.length}}empty{{/unless}}">
             {{#each editor.inherited}}
             <div class="bef-line inherited">
