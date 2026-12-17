@@ -1,16 +1,16 @@
 {
   "version": 1,
   "folders": [
-    { "id": "factory-curses", "name": "Проклятия", "en": { "name": "Curses" } },
-    { "id": "factory-blessings", "name": "Благословения", "en": { "name": "Blessings" } },
-    { "id": "factory-buffs", "name": "Баффы и дебаффы", "en": { "name": "Buffs and debuffs" } },
-    { "id": "factory-regions", "name": "Для регионов", "en": { "name": "For regions" } }
+    { "id": "factory-curses", "name": "Проклятия", "en": { "name": "Curses" }, "es": {"name": "Maldiciones"} },
+    { "id": "factory-blessings", "name": "Благословения", "en": { "name": "Blessings" }, "es": {"name": "Bendiciones"} },
+    { "id": "factory-buffs", "name": "Баффы и дебаффы", "en": { "name": "Buffs and debuffs" }, "es": {"name": "Mejoras y penalizaciones"} },
+    { "id": "factory-regions", "name": "Для регионов", "en": { "name": "For regions" }, "es": {"name": "Para regiones"} }
   ],
   "recipes": [
     {
       "id": "factory-weakness",
       "name": "Слабость",
-      "en": { "name": "Weakness" },
+      "en": { "name": "Weakness" }, "es": {"name": "Debilidad"},
       "img": "icons/svg/downgrade.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -22,7 +22,7 @@
     {
       "id": "factory-bad-luck",
       "name": "Проклятие неудачи",
-      "en": { "name": "Curse of Bad Luck" },
+      "en": { "name": "Curse of Bad Luck" }, "es": {"name": "Maldición de mala suerte"},
       "img": "icons/svg/daze.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -34,7 +34,7 @@
     {
       "id": "factory-rotting-blood",
       "name": "Гнилая кровь",
-      "en": { "name": "Rotting Blood" },
+      "en": { "name": "Rotting Blood" }, "es": {"name": "Sangre putrefacta"},
       "img": "icons/svg/blood.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -46,7 +46,7 @@
     {
       "id": "factory-creeping-curse",
       "name": "Ползучее проклятие",
-      "en": { "name": "Creeping Curse", "stages": ["Second day", "Week"] },
+      "en": { "name": "Creeping Curse", "stages": ["Second day", "Week"] }, "es": {"name": "Maldición reptante", "stages": ["Segundo día", "Una semana"]},
       "img": "icons/svg/skull.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -74,7 +74,7 @@
       "en": {
         "name": "Whisper of the Abyss",
         "hidden": { "name": "Unease", "description": "Something is wrong. It feels like someone is watching from the dark." }
-      },
+      }, "es": {"name": "Susurro del Abismo", "hidden": {"name": "Inquietud", "description": "Algo va mal. Sientes que alguien observa desde la oscuridad."}},
       "img": "icons/svg/terror.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -87,7 +87,7 @@
     {
       "id": "factory-hunters-curse",
       "name": "Проклятие охотника",
-      "en": { "name": "Hunter's Curse" },
+      "en": { "name": "Hunter's Curse" }, "es": {"name": "Maldición del cazador"},
       "img": "icons/svg/target.svg",
       "folder": "factory-curses",
       "blocks": [
@@ -99,7 +99,7 @@
     {
       "id": "factory-bless",
       "name": "Благословение",
-      "en": { "name": "Bless" },
+      "en": { "name": "Bless" }, "es": {"name": "Bendición"},
       "img": "icons/svg/angel.svg",
       "folder": "factory-blessings",
       "blocks": [
@@ -111,7 +111,7 @@
     {
       "id": "factory-fortitude",
       "name": "Дар стойкости",
-      "en": { "name": "Gift of Fortitude" },
+      "en": { "name": "Gift of Fortitude" }, "es": {"name": "Don de fortaleza"},
       "img": "icons/svg/holy-shield.svg",
       "folder": "factory-blessings",
       "blocks": [
@@ -123,7 +123,7 @@
     {
       "id": "factory-light-step",
       "name": "Лёгкий шаг",
-      "en": { "name": "Light Step" },
+      "en": { "name": "Light Step" }, "es": {"name": "Paso ligero"},
       "img": "icons/svg/wingfoot.svg",
       "folder": "factory-blessings",
       "blocks": [
@@ -135,7 +135,7 @@
     {
       "id": "factory-marked",
       "name": "Метка жертвы",
-      "en": { "name": "Marked Prey" },
+      "en": { "name": "Marked Prey" }, "es": {"name": "Presa marcada"},
       "img": "icons/svg/target.svg",
       "folder": "factory-buffs",
       "blocks": [
@@ -146,7 +146,7 @@
     {
       "id": "factory-sluggish",
       "name": "Вялость",
-      "en": { "name": "Sluggish" },
+      "en": { "name": "Sluggish" }, "es": {"name": "Aletargamiento"},
       "img": "icons/svg/sleep.svg",
       "folder": "factory-buffs",
       "blocks": [
@@ -158,7 +158,7 @@
     {
       "id": "factory-battle-fury",
       "name": "Боевой раж",
-      "en": { "name": "Battle Fury" },
+      "en": { "name": "Battle Fury" }, "es": {"name": "Furia de batalla"},
       "img": "icons/svg/sword.svg",
       "folder": "factory-buffs",
       "blocks": [
@@ -172,7 +172,7 @@
     {
       "id": "factory-poison-fog",
       "name": "Ядовитый туман",
-      "en": { "name": "Poison Fog" },
+      "en": { "name": "Poison Fog" }, "es": {"name": "Niebla venenosa"},
       "img": "icons/svg/poison.svg",
       "folder": "factory-regions",
       "blocks": [
@@ -183,7 +183,7 @@
     {
       "id": "factory-hallowed-ground",
       "name": "Освящённая земля",
-      "en": { "name": "Hallowed Ground" },
+      "en": { "name": "Hallowed Ground" }, "es": {"name": "Suelo consagrado"},
       "img": "icons/svg/sun.svg",
       "folder": "factory-regions",
       "blocks": [

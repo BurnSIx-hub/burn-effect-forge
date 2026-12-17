@@ -89,8 +89,8 @@ export class Library {
     try {
       const raw = (await this.#fetchJson(FACTORY_PATH)) ?? EMPTY();
       const lang = game.i18n.lang;
-      // Заводские написаны по-русски; для других языков — перевод из поля en
-      const tr = (obj) => (lang !== "ru" && obj?.en) ? obj.en : null;
+      // Заводские написаны по-русски; для других языков — поле с кодом языка, иначе en
+      const tr = (obj) => lang === "ru" ? null : (obj?.[lang] ?? obj?.en ?? null);
       const folders = (raw.folders ?? []).map((f) => ({ ...f, name: tr(f)?.name ?? f.name, factory: true }));
       const recipes = (raw.recipes ?? []).map((r) => {
         const t = tr(r);
