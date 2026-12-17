@@ -61,12 +61,13 @@ export async function applyToTokens(recipeId, tokens, save = {}) {
       const saved = await rollSave(actor, save.ability, Number(save.dc) || 10);
       if (saved === null) continue;
       if (saved) {
-        lines.push(fmt("BEF.Chat.Saved", { actor: actor.name }));
+        lines.push(fmt("BEF.Chat.Saved", { actor: foundry.utils.escapeHTML(actor.name) }));
         continue;
       }
     }
     const res = await applyRecipe(actor, recipeId, { source: SOURCE.TARGET });
-    lines.push(fmt(`BEF.Chat.Status.${res.status}`, { actor: actor.name }));
+    // Имя персонажа задаёт его владелец — в HTML сообщения только экранированным
+    lines.push(fmt(`BEF.Chat.Status.${res.status}`, { actor: foundry.utils.escapeHTML(actor.name) }));
   }
   if (lines.length) {
     ChatMessage.create({

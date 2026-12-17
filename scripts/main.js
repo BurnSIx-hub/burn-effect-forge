@@ -11,7 +11,7 @@ import { MODULE_ID, DRAG_RECIPE, SOURCE } from "./constants.js";
 import { Library } from "./library.js";
 import {
   applyRecipe, removeRecipe, syncAll, syncIfChanged, SYNC_SETTING, tickStages, setStage, dispelKeysOf,
-  onPreCreateEffect, isForgeEffect
+  onPreCreateEffect, onPreCreateItem, isForgeEffect
 } from "./applier.js";
 import { applyToTokens, createSpellItem, grantBlessing } from "./delivery.js";
 import { registerRegionBehavior, onRenderBehaviorConfig } from "./region-behavior.js";
@@ -88,6 +88,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
 /* --------------------------- Жизнь эффектов --------------------------------- */
 
 Hooks.on("preCreateActiveEffect", onPreCreateEffect);
+Hooks.on("preCreateItem", onPreCreateItem);
 
 /** Стадии растут с игровым временем */
 const tickSoon = foundry.utils.debounce(() => tickStages(), 500);
@@ -111,7 +112,9 @@ Hooks.on("dnd5e.postUseActivity", (activity) => {
   if (!item) return;
   const targets = [...game.user.targets].map((t) => t.actor?.uuid).filter(Boolean);
   if (!targets.length) return;
-  requestGM("dispel", { actorUuids: targets, keys: dispelKeysOf(item), by: item.name });
+  // Пустые ключи — снимать нечего, Мастера не беспокоим; сами ключи он посчитает по предмету
+  if (!dispelKeysOf(item).length) return;
+  requestGM("dispel", { actorUuids: targets, itemUuid: item.uuid });
 });
 
 /* ------------------------------ Перетаскивание ------------------------------ */

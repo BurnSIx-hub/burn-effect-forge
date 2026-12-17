@@ -6,17 +6,27 @@
  */
 
 import { MODULE_ID } from "./constants.js";
-import { dispel } from "./applier.js";
+import { dispel, dispelKeysOf } from "./applier.js";
 
 const CHANNEL = `module.${MODULE_ID}`;
 const loc = (key) => game.i18n.localize(key);
 const fmt = (key, data) => game.i18n.format(key, data);
 
 const handlers = {
-  /** Заклинание сработало по целям — снять то, что им снимается */
-  async dispel({ actorUuids = [], keys = [], by = "" }) {
+  /**
+   * Заклинание сработало по целям — снять то, что им снимается.
+   * Ключи снятия считает сам Мастер по предмету: данным из сообщения не
+   * верим, а предмет должен принадлежать настоящему отправителю.
+   */
+  async dispel({ actorUuids = [], itemUuid = "" } = {}, sender) {
+    if (!sender || !Array.isArray(actorUuids) || typeof itemUuid !== "string" || !itemUuid) return;
+    const item = await fromUuid(itemUuid);
+    if (!(item instanceof Item) || !item.testUserPermission(sender, "OWNER")) return;
+    const keys = dispelKeysOf(item);
+    const by = item.name;
     const lines = [];
     for (const uuid of actorUuids) {
+      if (typeof uuid !== "string") continue;
       const doc = await fromUuid(uuid);
       const actor = doc?.actor ?? doc;
       if (!(actor instanceof Actor)) continue;
@@ -33,15 +43,17 @@ const handlers = {
 };
 
 export function registerSocket() {
-  game.socket.on(CHANNEL, (msg) => {
+  // Настоящий отправитель — второй аргумент: его подставляет сервер
+  game.socket.on(CHANNEL, (msg, senderId) => {
     if (!game.user.isActiveGM) return;
-    handlers[msg?.action]?.(msg.payload ?? {});
+    if (!Object.hasOwn(handlers, msg?.action)) return;
+    handlers[msg.action](msg.payload ?? {}, game.users.get(senderId));
   });
 }
 
 /** Выполнить у Мастера: сам Мастер — сразу, игрок — через сокет */
 export async function requestGM(action, payload) {
-  if (game.user.isActiveGM) return handlers[action]?.(payload);
+  if (game.user.isActiveGM) return handlers[action]?.(payload, game.user);
   if (!game.users.activeGM) return; // Мастера нет — снимать некому
   game.socket.emit(CHANNEL, { action, payload });
 }

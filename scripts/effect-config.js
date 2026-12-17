@@ -42,7 +42,8 @@ export function onRenderEffectConfig(app, element) {
   note.append(btn);
   if (f.trueDescription && f.rules?.hidden) {
     const real = document.createElement("div");
-    real.innerHTML = f.trueDescription;
+    // Флаг лежит на эффекте персонажа, и его владелец может его переписать
+    real.innerHTML = foundry.utils.cleanHTML(String(f.trueDescription));
     note.append(real);
   }
   const body = root.querySelector(".window-content") ?? root;

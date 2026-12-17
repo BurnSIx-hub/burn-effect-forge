@@ -150,7 +150,7 @@ export class ForgeRegionBehavior extends foundry.data.regionBehaviors.RegionBeha
     if (this.saveAbility) {
       const saved = await rollSave(actor, this.saveAbility, this.saveDc);
       if (saved) {
-        this.#whisper(recipe, fmt("BEF.Chat.Saved", { actor: actor.name }));
+        this.#whisper(recipe, fmt("BEF.Chat.Saved", { actor: foundry.utils.escapeHTML(actor.name) }));
         return;
       }
       if (saved === null) return;
@@ -161,7 +161,7 @@ export class ForgeRegionBehavior extends foundry.data.regionBehaviors.RegionBeha
       regionBehavior: this.behavior.uuid,
       origin: this.behavior.uuid
     });
-    if (res.status === "created") this.#whisper(recipe, fmt("BEF.Chat.Status.created", { actor: actor.name }));
+    if (res.status === "created") this.#whisper(recipe, fmt("BEF.Chat.Status.created", { actor: foundry.utils.escapeHTML(actor.name) }));
   }
 
   #whisper(recipe, line) {

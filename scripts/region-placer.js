@@ -97,6 +97,8 @@ export async function attachRecipe(region, recipeId) {
 export async function onCreateRegion(region, _options, userId) {
   if (!pending || userId !== game.user.id) return;
   if (region.parent?.id !== pending.sceneId) return;
+  // Область заклинания dnd5e — тоже регион; эффект ждёт нарисованный Мастером
+  if (region.flags?.dnd5e?.activity) return;
   const { recipeId } = pending;
   pending = null;
   notifyListeners();

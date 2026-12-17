@@ -12,7 +12,9 @@
  */
 
 import { MODULE_ID, SOURCE, STACKING } from "./constants.js";
-import { buildEffectData, buildEffectUpdate, autoStage, stageCount, stageLabel, hashString } from "./compiler.js";
+import {
+  buildEffectData, buildEffectUpdate, autoStage, stageCount, stageLabel, hashString, stageThresholdSeconds
+} from "./compiler.js";
 import { Library } from "./library.js";
 
 const loc = (key) => game.i18n.localize(key);
@@ -119,16 +121,28 @@ export async function removeRecipe(actor, recipeId, { regionBehavior = null } = 
   return ids.length;
 }
 
+/**
+ * Эффекты, которые уже удаляются. При выключении или удалении поведения
+ * Foundry шлёт выход каждому токену и сразу «поведение выключено» — без
+ * этого оба обработчика удаляли бы одни и те же эффекты.
+ */
+const DELETING = new Set();
+
 /** Снять эффекты, которые регион накладывал «пока стоишь внутри» */
 export async function removeRegionEffects(actor, regionBehavior) {
-  const ids = actor.effects
-    .filter((e) => {
-      const f = flagsOf(e);
-      return f?.regionBehavior === regionBehavior && f?.rules?.whileInRegion;
-    })
-    .map((e) => e.id);
-  if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
-  return ids.length;
+  const effects = actor.effects.filter((e) => {
+    const f = flagsOf(e);
+    return f?.regionBehavior === regionBehavior && f?.rules?.whileInRegion && !DELETING.has(e.uuid);
+  });
+  if (!effects.length) return 0;
+  const uuids = effects.map((e) => e.uuid);
+  uuids.forEach((u) => DELETING.add(u));
+  try {
+    await actor.deleteEmbeddedDocuments("ActiveEffect", effects.map((e) => e.id));
+  } finally {
+    uuids.forEach((u) => DELETING.delete(u));
+  }
+  return effects.length;
 }
 
 /* ------------------------------ Живое обновление -------------------------- */
@@ -213,6 +227,13 @@ export async function setStage(effect, stage, { announce = false } = {}) {
   const s = Math.min(Math.max(0, stage), stageCount(recipe) - 1);
   if (s === (f.stage ?? 0)) return false;
   const { update } = buildEffectUpdate(recipe, { stage: s, resolve: Library.resolve });
+  // Стадию понизили: время наложения сдвигается так, будто эта стадия
+  // наступила только что, — иначе следующий тик времени вернул бы прежнюю
+  if (s < (f.stage ?? 0) && typeof f.appliedAt === "number") {
+    const roundTime = CONFIG.time?.roundTime ?? 6;
+    const reached = s > 0 ? (stageThresholdSeconds(recipe.stages[s - 1], roundTime) ?? 0) : 0;
+    update[`flags.${MODULE_ID}.appliedAt`] = game.time.worldTime - reached;
+  }
   await effect.update(update, bypass());
   if (effect.parent?.flags?.[MODULE_ID]?.kind === SOURCE.BLESSING) {
     await effect.parent.update({ name: update.name, "system.description.value": update.description });
@@ -221,9 +242,9 @@ export async function setStage(effect, stage, { announce = false } = {}) {
     const owner = effect.parent instanceof Actor ? effect.parent : effect.parent?.parent;
     ChatMessage.create({
       content: fmt("BEF.Chat.StageUp", {
-        name: recipe.name,
-        actor: owner?.name ?? "?",
-        stage: stageLabel(recipe, s)
+        name: foundry.utils.escapeHTML(recipe.name),
+        actor: foundry.utils.escapeHTML(owner?.name ?? "?"),
+        stage: foundry.utils.escapeHTML(stageLabel(recipe, s))
       }),
       whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id),
       speaker: { alias: loc("BEF.Title") }
@@ -306,4 +327,24 @@ export function onPreCreateEffect(effect, _data, options, _userId) {
     existing[0].update({ start: effectStart(), "duration.expired": false, disabled: false }, bypass());
   }
   return false;
+}
+
+/**
+ * Дар лёг в лист персонажа (из каталога, с другого листа): стадии считаются
+ * с этой минуты, а не с той, когда дар создавали.
+ */
+export function onPreCreateItem(item, _data, _options, _userId) {
+  if (item.flags?.[MODULE_ID]?.kind !== SOURCE.BLESSING) return;
+  if (!(item.parent instanceof Actor)) return;
+  const effects = item._source.effects ?? [];
+  if (!effects.some((e) => e.flags?.[MODULE_ID]?.recipeId)) return;
+  const now = game.time.worldTime;
+  item.updateSource({
+    effects: effects.map((e) => {
+      if (!e.flags?.[MODULE_ID]?.recipeId) return e;
+      const copy = foundry.utils.deepClone(e);
+      copy.flags[MODULE_ID].appliedAt = now;
+      return copy;
+    })
+  });
 }
